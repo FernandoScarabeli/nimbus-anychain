@@ -1,8 +1,33 @@
-data/
-logs/
-.env
-.venv/
+# Python
 __pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Virtual environment
+.venv/
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Secrets: real env files never go to git, the template does
+.env
+.env.*
+!.env.example
+
+# Runtime output
+logs/
+data/
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
 
 # AI context and personal notes
 CLAUDE.md

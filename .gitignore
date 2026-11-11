@@ -1,0 +1,11 @@
+data/
+logs/
+.env
+.venv/
+__pycache__/
+
+# AI context and personal notes
+CLAUDE.md
+AGENTS.md
+DECISOES.md
+.claude/

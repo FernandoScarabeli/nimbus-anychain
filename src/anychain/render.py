@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from eth_utils.address import to_checksum_address
 
 from anychain.facts import Party, TransactionFacts, Transfer
+
+if TYPE_CHECKING:
+    from anychain.diagnosis import Diagnosis
 
 MAX_ARG_CHARS = 120
 
@@ -117,3 +120,22 @@ def _transfer(item: Transfer) -> str:
 def _short(value: Any, limit: int = MAX_ARG_CHARS) -> str:
     text = value if isinstance(value, str) else json.dumps(value, default=str)
     return text if len(text) <= limit else text[: limit - 3] + "..."
+
+
+def render_diagnosis(diagnosis: Diagnosis) -> str:
+    lines = [
+        f"Diagnosis: {diagnosis.headline}",
+        f"Category: {diagnosis.category} | Confidence: {diagnosis.confidence}",
+        "Evidence:",
+        *[f"  - {item}" for item in diagnosis.evidence],
+        "Likely causes:",
+        *[f"  - {item}" for item in diagnosis.likely_causes],
+        "Next steps:",
+        *[f"  {n}. {item}" for n, item in enumerate(diagnosis.next_steps, start=1)],
+    ]
+    if diagnosis.state_checks:
+        lines.append("On-chain checks (eth_call):")
+        for check in diagnosis.state_checks:
+            lines.append(f"  - {check.description}: {check.result}")
+            lines.append(f"    {check.note}")
+    return "\n".join(lines)

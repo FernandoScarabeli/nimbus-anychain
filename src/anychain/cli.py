@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
 import sys
@@ -11,9 +12,10 @@ from dotenv import load_dotenv
 
 from anychain.config import ConfigError, load_network_config
 from anychain.context import ChainContext
+from anychain.diagnosis import diagnose
 from anychain.errors import AnychainError
 from anychain.explainer import TransactionExplainer
-from anychain.render import render_facts
+from anychain.render import render_diagnosis, render_facts
 
 DEFAULT_NETWORK = "config/ethereum.yaml"
 
@@ -40,11 +42,22 @@ def main(argv: list[str] | None = None) -> int:
     )
     try:
         config = load_network_config(args.network)
-        facts = TransactionExplainer(ChainContext.build(config)).explain(args.tx_hash)
+        context = ChainContext.build(config)
+        facts = TransactionExplainer(context).explain(args.tx_hash)
+        diagnosis = diagnose(facts, context.rpc, context.explorer)
     except (ConfigError, AnychainError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
-    print(facts.model_dump_json(indent=2) if args.json else render_facts(facts))
+    if args.json:
+        payload = {
+            "facts": facts.model_dump(mode="json"),
+            "diagnosis": diagnosis.model_dump(mode="json") if diagnosis else None,
+        }
+        print(json.dumps(payload, indent=2))
+    else:
+        print(render_facts(facts))
+        if diagnosis:
+            print("\n" + render_diagnosis(diagnosis))
     return 0
 
 

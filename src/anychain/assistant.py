@@ -84,42 +84,57 @@ class Assistant:
         self._system = system_prompt(language)
 
     def analyze(self, tx_hash: str, question: str | None = None) -> Conversation:
+        """Facts, diagnosis, grounding and the first explanation, with a trace of every step."""
         started = time.perf_counter()
         with capture_trace() as trace:
-            log.info("analysis started for %s", tx_hash, extra={"event": "analysis_start"})
-            facts = TransactionExplainer(self.ctx).explain(tx_hash)
-            diagnosis = diagnose(facts, self.ctx.rpc, self.ctx.explorer)
-            grounding = Grounder(self.ctx.repositories).ground(facts, self._contract_names(facts))
-            sources = _all_sources(facts, diagnosis, grounding)
-            llm_context = build_llm_context(facts, diagnosis, sources, grounding)
-            report = Report(
-                facts=facts,
-                diagnosis=diagnosis,
-                grounding=grounding,
-                sources=sources,
-                duration_ms=0,
-            )
-            conversation = Conversation(self, report, llm_context)
-            llm_error = None
-            answer = None
-            if self.llm is not None:
-                try:
-                    answer = self.answer(conversation, question or FIRST_QUESTION)
-                except LLMError as exc:
-                    llm_error = str(exc)
-                    log.warning("LLM unavailable: %s", exc, extra={"event": "llm_error"})
-            else:
-                llm_error = "No LLM configured; showing the deterministic report only."
-            log.info("analysis finished", extra={"event": "analysis_end"})
-        conversation.report = report.model_copy(
+            conversation = self.prepare(tx_hash)
+            self.explain(conversation, question)
+        conversation.report = conversation.report.model_copy(
             update={
-                "answer": answer,
-                "llm_error": llm_error,
                 "trace": trace.events,
                 "duration_ms": round((time.perf_counter() - started) * 1000, 1),
             }
         )
         return conversation
+
+    def prepare(self, tx_hash: str) -> Conversation:
+        """The deterministic part: facts, rule-based diagnosis and repository grounding."""
+        started = time.perf_counter()
+        log.info("analysis started for %s", tx_hash, extra={"event": "analysis_start"})
+        _stage("facts", "reading the transaction from the explorer and the RPC node")
+        facts = TransactionExplainer(self.ctx).explain(tx_hash)
+        _stage("diagnosis", "classifying the outcome")
+        diagnosis = diagnose(facts, self.ctx.rpc, self.ctx.explorer)
+        _stage("grounding", "locating the contract source code")
+        grounding = Grounder(self.ctx.repositories).ground(facts, self._contract_names(facts))
+        sources = _all_sources(facts, diagnosis, grounding)
+        report = Report(
+            facts=facts,
+            diagnosis=diagnosis,
+            grounding=grounding,
+            sources=sources,
+            duration_ms=round((time.perf_counter() - started) * 1000, 1),
+        )
+        log.info("facts ready", extra={"event": "facts_ready"})
+        return Conversation(self, report, build_llm_context(facts, diagnosis, sources, grounding))
+
+    def explain(self, conversation: Conversation, question: str | None = None) -> None:
+        """First LLM answer. Failures are recorded on the report instead of raised."""
+        llm_error = None
+        answer = None
+        if self.llm is not None:
+            _stage("explanation", f"writing the explanation with {self.llm.model}")
+            try:
+                answer = self.answer(conversation, question or FIRST_QUESTION)
+            except LLMError as exc:
+                llm_error = str(exc)
+                log.warning("LLM unavailable: %s", exc, extra={"event": "llm_error"})
+        else:
+            llm_error = "No LLM configured; showing the deterministic report only."
+        log.info("analysis finished", extra={"event": "analysis_end"})
+        conversation.report = conversation.report.model_copy(
+            update={"answer": answer, "llm_error": llm_error}
+        )
 
     def _contract_names(self, facts: TransactionFacts) -> list[str]:
         """Names the executed contract may have in source code, most specific first."""
@@ -178,6 +193,10 @@ class Assistant:
             duration_ms=completion.duration_ms,
             notes=completion.notes,
         )
+
+
+def _stage(stage: str, message: str) -> None:
+    log.info(message, extra={"event": "stage", "stage": stage})
 
 
 def _all_sources(

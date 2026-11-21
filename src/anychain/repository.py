@@ -11,6 +11,7 @@ import logging
 import os
 import shutil
 import subprocess
+import threading
 import time
 from functools import cached_property
 from pathlib import Path
@@ -143,6 +144,8 @@ class RepositoryCatalog:
         self.checkouts = checkouts
         self._indexes: dict[str, SourceIndex] = {}
         self.errors: dict[str, str] = {}
+        # Concurrent analyses (API server) must not fetch or scan the same checkout twice.
+        self._lock = threading.Lock()
 
     @classmethod
     def from_configs(
@@ -152,6 +155,10 @@ class RepositoryCatalog:
 
     def index(self, checkout: RepoCheckout) -> SourceIndex | None:
         """Source index of one repository, or None if it could not be fetched."""
+        with self._lock:
+            return self._index(checkout)
+
+    def _index(self, checkout: RepoCheckout) -> SourceIndex | None:
         slug = checkout.config.slug
         if slug in self._indexes:
             return self._indexes[slug]

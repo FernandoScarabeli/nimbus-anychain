@@ -237,7 +237,7 @@ function renderModel() {
 
 /* ---------- flow ---------- */
 
-async function start(hash, network) {
+async function start(hash, network, { mode = null } = {}) {
   els.error.textContent = "";
   if (!HASH_RE.test(hash)) {
     els.error.textContent = t("badHash");
@@ -268,7 +268,8 @@ async function start(hash, network) {
   try {
     const analysis = await api("/api/analyses", {
       method: "POST",
-      body: JSON.stringify({ tx_hash: hash, network, language: state.lang }),
+      // A chosen mode skips the triage (it is one of its questions); otherwise ask first.
+      body: JSON.stringify({ tx_hash: hash, network, language: state.lang, mode: mode || "support", triage: !mode && Boolean(state.llm) }),
     });
     setUrl(hash, network);
     show(analysis);
@@ -565,6 +566,10 @@ const STEP_ICON = '<span class="step-icon" aria-hidden="true"><svg viewBox="0 0 
 
 function renderExplanation(analysis, sources) {
   const report = analysis.report;
+  if (analysis.phase === "triage" && report) {
+    put("r-explanation", "triage", triageCard(report), (el) => el.querySelectorAll(".triage > *"));
+    return;
+  }
   const waiting = analysis.phase === "analyzing" || (analysis.phase === "explaining" && !report?.answer);
   if (waiting) {
     renderProgress(analysis);
@@ -576,6 +581,45 @@ function renderExplanation(analysis, sources) {
   }
   const reason = report?.llm_error || t("llmNoAnswer");
   put("r-explanation", "off", `<p class="lead">${esc(t("noAi"))}</p><div class="notice">${esc(t("aiUnavailable", reason))}</div>`);
+}
+
+function triageCard(report) {
+  const questions = report.triage.map(
+    (q) => `
+      <div class="triage-q" data-question="${esc(q.id)}" role="radiogroup" aria-label="${esc(tr(q.question))}">
+        <p class="diag-label">${esc(tr(q.question))}</p>
+        <div class="suggestions">${q.options
+          .map((o) => `<button class="chip" type="button" role="radio" aria-checked="false" data-triage="${esc(o.id)}">${esc(tr(o.label))}</button>`)
+          .join("")}</div>
+      </div>`,
+  );
+  return `
+    <div class="triage">
+      <h3 class="triage-title">${esc(t("triageTitle"))}</h3>
+      ${questions.join("")}
+      <div class="triage-actions">
+        <button class="btn btn-primary btn-small" type="button" data-action="triage-go">${esc(t("triageGo"))}</button>
+        <button class="btn btn-quiet btn-small" type="button" data-action="triage-skip">${esc(t("triageSkip"))}</button>
+      </div>
+    </div>`;
+}
+
+async function submitTriage(skip) {
+  const analysis = state.analysis;
+  if (!analysis?.id) return;
+  const answers = {};
+  if (!skip) {
+    for (const group of document.querySelectorAll("[data-question]")) {
+      const chosen = group.querySelector('[aria-checked="true"]');
+      if (chosen) answers[group.dataset.question] = chosen.dataset.triage;
+    }
+  }
+  for (const button of document.querySelectorAll(".triage-actions .btn")) button.disabled = true;
+  try {
+    show(await api(`/api/analyses/${analysis.id}/triage`, { method: "POST", body: JSON.stringify({ answers }) }));
+  } catch (error) {
+    show(await api(`/api/analyses/${analysis.id}`));
+  }
 }
 
 function renderProgress(analysis) {
@@ -631,12 +675,21 @@ function answerBlock(answer, sources, analysis) {
     cited.length ? esc(t("citesSources", cited.map((id) => id.slice(1)).join(", "))) : null,
   ].filter(Boolean);
   const otherLanguage = analysis && analysis.language && analysis.language !== state.lang;
+  const modes = t("modeNames");
+  if (analysis?.mode) meta.unshift(esc(modes[analysis.mode] || analysis.mode));
+  const switchMode = analysis?.mode
+    ? `<div class="mode-switch"><span>${esc(t("explainAs"))}</span>${Object.keys(modes)
+        .filter((m) => m !== analysis.mode)
+        .map((m) => `<button class="chip chip-small" type="button" data-action="mode" data-mode="${m}">${esc(modes[m])}</button>`)
+        .join("")}</div>`
+    : "";
   return `
     <div class="answer">${markdown(answer.text, sources)}</div>
     ${warnings.map((w) => `<div class="notice">${esc(w)}</div>`).join("")}
     <div class="answer-foot">${meta.map((m) => `<span>${m}</span>`).join("")}${
       otherLanguage ? `<button class="btn btn-quiet btn-small" type="button" data-action="reexplain">${esc(t("reExplain"))}</button>` : ""
-    }</div>`;
+    }</div>
+    ${switchMode}`;
 }
 
 /* Aside: verifiable details and sources, visually apart from the prose. */
@@ -646,6 +699,8 @@ function side(report) {
   const parts = [`<section class="section"><h2 class="section-title">${esc(t("details"))}</h2>${factList(facts)}</section>`];
   if (facts.transfers.length) parts.push(transfers(facts));
   if (facts.events.length) parts.push(events(facts));
+  if (report.gas_notes?.length) parts.push(gasNotes(report.gas_notes));
+  if (facts.related?.length) parts.push(relatedList(facts));
   const notes = report.grounding?.security_notes || [];
   if (notes.length) parts.push(securityNotes(notes));
   const gaps = [...facts.gaps, ...(report.grounding?.gaps || [])];
@@ -708,6 +763,36 @@ function events(facts) {
   return `<section class="section"><h2 class="section-title">${esc(t("events"))}</h2><ul class="rows">${rows.join("")}</ul></section>`;
 }
 
+function gasNotes(notes) {
+  const audience = t("gasAudience");
+  const rows = notes.map(
+    (n) => `<li>${esc(tr(n.title))}<div class="muted">${esc(tr(n.detail))}</div><div class="kind">${esc(audience[n.audience] || n.audience)}</div></li>`,
+  );
+  return `<section class="section"><h2 class="section-title">${esc(t("gas"))}</h2><ul class="rows">${rows.join("")}</ul></section>`;
+}
+
+function apart(seconds) {
+  if (seconds == null) return "";
+  const sign = seconds < 0 ? "−" : "+";
+  const abs = Math.abs(seconds);
+  return abs < 90 ? `${sign}${abs} s` : `${sign}${Math.round(abs / 60)} min`;
+}
+
+function relatedList(facts) {
+  const status = t("txStatus");
+  const rows = facts.related.map((r) => {
+    const dot = r.status === "failed" ? "is-failed" : r.status === "success" ? "is-success" : "";
+    return `<li>
+      <button class="related" type="button" data-action="related" data-hash="${esc(r.hash)}" title="${esc(r.hash)}">
+        <span class="dot ${dot}" aria-label="${esc(status[r.status] || r.status)}"></span>
+        <span class="related-main"><code>${esc(r.method || "transfer")}</code>${r.same_call ? ` <span class="tag">${esc(t("sameCall"))}</span>` : ""}</span>
+        <span class="related-meta">${esc(t("nonce"))} ${esc(r.nonce)} · ${esc(apart(r.seconds_apart))}${r.to_label ? ` · ${esc(r.to_label)}` : ""}</span>
+      </button>
+    </li>`;
+  });
+  return `<section class="section"><h2 class="section-title">${esc(t("related"))}</h2><ul class="related-list">${rows.join("")}</ul></section>`;
+}
+
 function securityNotes(notes) {
   const rows = notes.map((n) => {
     const heading = n.url ? `<a class="ext" href="${esc(n.url)}" target="_blank" rel="noopener">${esc(tr(n.title))}</a>` : esc(tr(n.title));
@@ -729,7 +814,9 @@ function sourceList(sources) {
 function renderChat(analysis, sources) {
   const chat = byId("chat");
   const report = analysis.report;
-  const usable = Boolean(report && (analysis.llm || state.llm) && !(analysis.phase === "done" && !report.answer));
+  const usable = Boolean(
+    report && (analysis.llm || state.llm) && analysis.phase !== "triage" && !(analysis.phase === "done" && !report.answer),
+  );
   if (usable && chat.hidden) {
     chat.hidden = false;
     reveal([chat]);
@@ -975,7 +1062,27 @@ document.addEventListener("click", async (event) => {
   }
   if (action === "retry" || action === "reexplain") {
     const a = state.analysis;
-    if (a) start(a.tx_hash, a.network);
+    if (a) start(a.tx_hash, a.network, { mode: a.mode || "support" });
+    return;
+  }
+  if (action === "mode") {
+    const a = state.analysis;
+    if (a) start(a.tx_hash, a.network, { mode: target.closest("[data-mode]").dataset.mode });
+    return;
+  }
+  if (action === "related") {
+    const a = state.analysis;
+    if (a) start(target.closest("[data-hash]").dataset.hash, a.network);
+    return;
+  }
+  const pick = target.closest("[data-triage]");
+  if (pick) {
+    const group = pick.closest("[data-question]");
+    for (const chip of group.querySelectorAll("[data-triage]")) chip.setAttribute("aria-checked", String(chip === pick));
+    return;
+  }
+  if (action === "triage-go" || action === "triage-skip") {
+    submitTriage(action === "triage-skip");
     return;
   }
   if (action === "lang") {

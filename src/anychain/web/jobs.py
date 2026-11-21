@@ -111,7 +111,8 @@ class AnalysisStore:
         return analysis
 
     def ask(self, analysis: Analysis, text: str) -> Question:
-        with analysis.lock:
+        # Not analysis.lock: that one is held during LLM calls, and asking must not wait.
+        with self._lock:
             question = Question(id=len(analysis.questions) + 1, text=text)
             analysis.questions.append(question)
         self._submit(lambda: self._answer(analysis, question))

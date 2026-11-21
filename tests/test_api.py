@@ -1,3 +1,6 @@
+import threading
+import time
+
 import pytest
 from cases import CASES
 from fastapi.testclient import TestClient
@@ -5,8 +8,9 @@ from test_assistant import FakeLLM, assistant
 
 from anychain.config import NetworkConfig
 from anychain.http import HttpClient
+from anychain.llm.base import Completion, Message
 from anychain.web.app import create_app
-from anychain.web.jobs import AnalysisStore
+from anychain.web.jobs import AnalysisStore, Phase, QuestionStatus, snapshot
 
 
 def client(config: NetworkConfig, http: HttpClient, llm: FakeLLM | None) -> TestClient:
@@ -67,3 +71,38 @@ def test_input_validation(ethereum: NetworkConfig) -> None:
     networks = api.get("/api/networks").json()
     assert networks["default"] == "ethereum" and networks["networks"][0]["chain_id"] == 1
     assert "anychain" in api.get("/").text.lower()
+
+
+class SlowLLM(FakeLLM):
+    """Blocks until released, like a local model still writing."""
+
+    def __init__(self, answers: list[str]) -> None:
+        super().__init__(answers)
+        self.release = threading.Event()
+
+    def complete(self, system: str, messages: list[Message]) -> Completion:
+        self.release.wait(timeout=10)
+        return super().complete(system, messages)
+
+
+@pytest.mark.parametrize("case", ["t1_eth_transfer"])
+def test_question_is_queued_while_the_explanation_is_written(
+    case: str, ethereum: NetworkConfig, http: HttpClient
+) -> None:
+    llm = SlowLLM(["Sent ETH [S1].", "The recipient [S1]."])
+    shared = assistant(ethereum, http, llm)
+    store = AnalysisStore(lambda *_: shared)
+    analysis = store.start("ethereum", CASES[case])
+    deadline = time.time() + 10
+    while analysis.phase != Phase.EXPLAINING and time.time() < deadline:
+        time.sleep(0.01)
+
+    started = time.time()
+    question = store.ask(analysis, "Who received it?")
+    assert time.time() - started < 1  # does not wait for the LLM
+    assert snapshot(analysis)["questions"][0]["status"] == "queued"
+
+    llm.release.set()
+    while question.status != QuestionStatus.DONE and time.time() < deadline:
+        time.sleep(0.01)
+    assert question.answer is not None and question.answer.text == "The recipient [S1]."

@@ -1,0 +1,140 @@
+{
+ "GET https://eth.blockscout.com/api/v2/transactions/0xe0094593d251113ab03820550f48c5136f2ab2fe80ab797cf0071517b9010e0a": {
+  "status": 200,
+  "body": {
+   "has_error_in_internal_transactions": false,
+   "block_number": 26394955,
+   "exchange_rate": "1682.78",
+   "transaction_types": [
+    "coin_transfer"
+   ],
+   "historic_exchange_rate": "2055.371808970753",
+   "nonce": 1511222,
+   "timestamp": "2026-11-11T23:24:23.000000Z",
+   "base_fee_per_gas": "174804041",
+   "token_transfers": [],
+   "fhe_operations_count": 0,
+   "decoded_input": null,
+   "gas_price": "174804163",
+   "gas_limit": "105000",
+   "fee": {
+    "type": "actual",
+    "value": "3670887423000"
+   },
+   "method": null,
+   "authorization_list": [],
+   "to": {
+    "ens_domain_name": null,
+    "hash": "0x2bF95E5B373d708503226eF61767dFeAA80D52fe",
+    "implementations": [],
+    "is_contract": false,
+    "is_scam": false,
+    "is_verified": false,
+    "metadata": null,
+    "name": null,
+    "private_tags": [],
+    "proxy_type": null,
+    "public_tags": [],
+    "reputation": "ok",
+    "watchlist_names": []
+   },
+   "status": "ok",
+   "gas_used": "21000",
+   "from": {
+    "ens_domain_name": null,
+    "hash": "0x6872b6630a3AFcD3117191a8403C2002e13Df7dE",
+    "implementations": [],
+    "is_contract": false,
+    "is_scam": true,
+    "is_verified": false,
+    "metadata": {
+     "tags": [
+      {
+       "meta": {},
+       "name": "Fake_Phishing5938164",
+       "ordinal": 10,
+       "slug": "fakephishing5938164",
+       "tagType": "name"
+      },
+      {
+       "meta": {
+        "tooltipUrl": "https://stake.com"
+       },
+       "name": "Stake: Wallet 1",
+       "ordinal": 10,
+       "slug": "stake-wallet-1",
+       "tagType": "name"
+      },
+      {
+       "meta": {},
+       "name": "Poisoning Address",
+       "ordinal": 0,
+       "slug": "poisoning-address",
+       "tagType": "generic"
+      },
+      {
+       "meta": {
+        "bgColor": "#FED7D7",
+        "textColor": "#822727"
+       },
+       "name": "Phish / Hack",
+       "ordinal": 0,
+       "slug": "phish--hack",
+       "tagType": "generic"
+      },
+      {
+       "meta": {
+        "alertStatus": "info",
+        "data": "This address has been identified as an address poisoning attacker. Please exercise caution when interacting with it."
+       },
+       "name": "note_0",
+       "ordinal": 0,
+       "slug": "note0",
+       "tagType": "note"
+      },
+      {
+       "meta": {},
+       "name": "Stake",
+       "ordinal": 0,
+       "slug": "stake",
+       "tagType": "protocol"
+      }
+     ]
+    },
+    "name": null,
+    "private_tags": [],
+    "proxy_type": null,
+    "public_tags": [],
+    "reputation": "scam",
+    "watchlist_names": []
+   },
+   "value": "496386020000000000",
+   "created_contract": null,
+   "transaction_tag": null,
+   "max_priority_fee_per_gas": "122",
+   "position": 212,
+   "confirmations": 71256,
+   "token_transfers_overflow": false,
+   "type": 2,
+   "transaction_burnt_fee": "3670884861000",
+   "confirmation_duration": [
+    0,
+    12000.0
+   ],
+   "revert_reason": null,
+   "max_fee_per_gas": "365715760",
+   "hash": "0xe0094593d251113ab03820550f48c5136f2ab2fe80ab797cf0071517b9010e0a",
+   "result": "success",
+   "is_pending_update": false,
+   "raw_input": "0x",
+   "priority_fee": "2562000"
+  }
+ },
+ "GET https://eth.blockscout.com/api/v2/transactions/0xe0094593d251113ab03820550f48c5136f2ab2fe80ab797cf0071517b9010e0a/logs": {
+  "status": 200,
+  "body": {
+   "items": [],
+   "next_page_params": null
+  }
+ }
+}

@@ -10,7 +10,7 @@ explorer:
 
 rpc:
   # Override with a private endpoint (Alchemy, Infura, own node) through the environment.
-  url: ${ETHEREUM_RPC_URL:-https://ethereum-rpc.publicnode.com}
+  url: ${ETHEREUM_RPC_URL:-https://eth.drpc.org}
 
 # Where contract ABIs come from, in order. Anything not found degrades to raw data.
 abi_strategy: [explorer, repository]

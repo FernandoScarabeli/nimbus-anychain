@@ -9,7 +9,7 @@ explorer:
   url: https://explorer.optimism.io
 
 rpc:
-  url: ${OPTIMISM_RPC_URL:-https://mainnet.optimism.io}
+  url: ${OPTIMISM_RPC_URL:-https://optimism.drpc.org}
 
 abi_strategy: [explorer, repository]
 

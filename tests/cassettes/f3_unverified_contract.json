@@ -1,0 +1,170 @@
+{
+ "GET https://eth.blockscout.com/api/v2/smart-contracts/0xf24c4f65041832a4357c5d77c027ff915096ce70": {
+  "status": 200,
+  "body": {
+   "conflicting_implementations": null,
+   "creation_status": "success",
+   "implementations": [],
+   "proxy_type": null
+  }
+ },
+ "GET https://eth.blockscout.com/api/v2/transactions/0x85bb5b29bba2d2e9cb725d8fc07e77ec0ea0be1a4d103b78251617f09d33b387": {
+  "status": 200,
+  "body": {
+   "has_error_in_internal_transactions": true,
+   "block_number": 26395140,
+   "exchange_rate": "1682.78",
+   "transaction_types": [
+    "contract_call"
+   ],
+   "historic_exchange_rate": "2017.3504775679344",
+   "nonce": 21,
+   "timestamp": "2026-11-12T00:01:23.000000Z",
+   "base_fee_per_gas": "77065849",
+   "token_transfers": [],
+   "fhe_operations_count": 0,
+   "decoded_input": {
+    "method_call": "swap((uint8,address,address,address,uint24,int24,address,bytes,address,bytes32)[] arg0, address arg1, uint256 arg2, uint256 arg3, uint256 arg4)",
+    "method_id": "4d819a2a",
+    "parameters": [
+     {
+      "name": "arg0",
+      "type": "(uint8,address,address,address,uint24,int24,address,bytes,address,bytes32)[]",
+      "value": [
+       [
+        "2",
+        "0x47ACCD13264D8F954105256FaaC8376ce6A55999",
+        "0x0000000000000000000000000000000000000000",
+        "0x0000000000000000000000000000000000000000",
+        "10000",
+        "200",
+        "0x0000000000000000000000000000000000000000",
+        "0x",
+        "0x000000000004444c5dc75cB358380D2e3dE08A90",
+        "0x0000000000000000000000000000000000000000000000000000000000000000"
+       ]
+      ]
+     },
+     {
+      "name": "arg1",
+      "type": "address",
+      "value": "0x0000000000000000000000000000000000000000"
+     },
+     {
+      "name": "arg2",
+      "type": "uint256",
+      "value": "184209376380012037831222"
+     },
+     {
+      "name": "arg3",
+      "type": "uint256",
+      "value": "22989906132314254"
+     },
+     {
+      "name": "arg4",
+      "type": "uint256",
+      "value": "1794441709"
+     }
+    ]
+   },
+   "gas_price": "607890977",
+   "gas_limit": "535184",
+   "fee": {
+    "type": "actual",
+    "value": "32786599844495"
+   },
+   "method": "swap",
+   "authorization_list": [],
+   "to": {
+    "ens_domain_name": null,
+    "hash": "0x4313C378Cc91eA583C91387B9216e2c03096b27f",
+    "implementations": [
+     {
+      "address_hash": "0xF24C4f65041832a4357C5d77c027ff915096CE70",
+      "name": null
+     }
+    ],
+    "is_contract": true,
+    "is_scam": false,
+    "is_verified": true,
+    "metadata": {
+     "tags": [
+      {
+       "meta": {
+        "tagIcon ": "https://blockscout-icons.s3.us-east-1.amazonaws.com/OLI_tag_logo.svg",
+        "textColor": "#C163D4",
+        "tooltipAttribution": "https://www.openlabelsinitiative.org?utm_source=blockscout",
+        "tooltipAttributionIcon": "https://blockscout-icons.s3.us-east-1.amazonaws.com/OLI_tag_logo.svg",
+        "tooltipDescription": "Provided by OLI"
+       },
+       "name": "TradingBot",
+       "ordinal": 0,
+       "slug": "tradingbot",
+       "tagType": "name"
+      }
+     ]
+    },
+    "name": "TransparentUpgradeableProxy",
+    "private_tags": [],
+    "proxy_type": "eip1967",
+    "public_tags": [],
+    "reputation": "ok",
+    "watchlist_names": []
+   },
+   "status": "error",
+   "gas_used": "53935",
+   "from": {
+    "ens_domain_name": null,
+    "hash": "0x56D2A7B5952EB9C5d6c7f49297daE81ac981bDd5",
+    "implementations": [],
+    "is_contract": false,
+    "is_scam": false,
+    "is_verified": false,
+    "metadata": null,
+    "name": null,
+    "private_tags": [],
+    "proxy_type": null,
+    "public_tags": [],
+    "reputation": "ok",
+    "watchlist_names": []
+   },
+   "value": "0",
+   "created_contract": null,
+   "transaction_tag": null,
+   "max_priority_fee_per_gas": "607890977",
+   "position": 33,
+   "confirmations": 71071,
+   "token_transfers_overflow": false,
+   "type": 2,
+   "transaction_burnt_fee": "4156546565815",
+   "confirmation_duration": [
+    0,
+    12000.0
+   ],
+   "revert_reason": {
+    "method_call": "Error(string reason)",
+    "method_id": "08c379a0",
+    "parameters": [
+     {
+      "name": "reason",
+      "type": "string",
+      "value": "insufficient balance"
+     }
+    ]
+   },
+   "max_fee_per_gas": "607890977",
+   "hash": "0x85bb5b29bba2d2e9cb725d8fc07e77ec0ea0be1a4d103b78251617f09d33b387",
+   "result": "Reverted",
+   "is_pending_update": false,
+   "raw_input": "0x4d819a2a00000000000000000000000000000000000000000000000000000000000000a0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000270202a33a8421b67a360000000000000000000000000000000000000000000000000051ad32a46fa88e000000000000000000000000000000000000000000000000000000006af501ed00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000200000000000000000000000047accd13264d8f954105256faac8376ce6a5599900000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000271000000000000000000000000000000000000000000000000000000000000000c800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000140000000000000000000000000000000000004444c5dc75cb358380d2e3de08a9000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+   "priority_fee": "28630053278680"
+  }
+ },
+ "GET https://eth.blockscout.com/api/v2/transactions/0x85bb5b29bba2d2e9cb725d8fc07e77ec0ea0be1a4d103b78251617f09d33b387/logs": {
+  "status": 200,
+  "body": {
+   "items": [],
+   "next_page_params": null
+  }
+ }
+}

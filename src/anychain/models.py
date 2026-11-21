@@ -1,0 +1,116 @@
+"""Raw on-chain data, normalized and independent of where it was fetched from.
+
+Both the explorer and the RPC client produce these models, so the layers above never deal
+with Blockscout- or node-specific JSON. Addresses and hex strings are lowercase; amounts are
+integers in the smallest unit (wei, token base units).
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from enum import StrEnum
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+
+class TxStatus(StrEnum):
+    SUCCESS = "success"
+    FAILED = "failed"
+    PENDING = "pending"
+
+
+class Implementation(_Model):
+    address: str
+    name: str | None = None
+
+
+class AddressInfo(_Model):
+    """What the explorer knows about an address. Tags are third-party labels, not chain data."""
+
+    address: str
+    name: str | None = None
+    is_contract: bool | None = None
+    is_verified: bool | None = None
+    proxy_type: str | None = None
+    implementations: list[Implementation] = Field(default_factory=list)
+    tags: list[str] = Field(default_factory=list)
+    is_scam: bool = False
+
+
+class Transaction(_Model):
+    hash: str
+    status: TxStatus
+    block_number: int | None = None
+    timestamp: datetime | None = None
+    sender: str
+    to: str | None = None
+    created_contract: str | None = None
+    value: int = 0
+    input: str = "0x"
+    nonce: int | None = None
+    gas_limit: int | None = None
+    gas_used: int | None = None
+    gas_price: int | None = None
+    fee: int | None = None
+    type: int | None = None
+
+
+class Log(_Model):
+    address: str
+    topics: list[str]
+    data: str = "0x"
+    index: int
+
+
+class InternalCall(_Model):
+    type: str
+    sender: str
+    to: str | None = None
+    value: int = 0
+    success: bool = True
+    error: str | None = None
+    index: int = 0
+
+
+class RevertInfo(_Model):
+    """Revert payload as reported by the explorer: raw bytes, a decoded call, or both."""
+
+    raw: str | None = None
+    signature: str | None = None
+    selector: str | None = None
+    params: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class ExplorerTransaction(_Model):
+    """A transaction plus the explorer-only context around it."""
+
+    tx: Transaction
+    sender: AddressInfo
+    target: AddressInfo | None = None
+    revert: RevertInfo | None = None
+    result: str | None = None
+
+
+class ContractInfo(_Model):
+    address: str
+    name: str | None = None
+    is_verified: bool = False
+    abi: list[dict[str, Any]] | None = None
+    proxy_type: str | None = None
+    implementations: list[Implementation] = Field(default_factory=list)
+    file_path: str | None = None
+    compiler_version: str | None = None
+    language: str | None = None
+
+
+class TokenInfo(_Model):
+    address: str
+    name: str | None = None
+    symbol: str | None = None
+    decimals: int | None = None
+    type: str | None = None  # "ERC-20", "ERC-721", "ERC-1155"

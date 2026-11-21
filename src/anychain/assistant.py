@@ -17,9 +17,17 @@ from anychain.context import ChainContext
 from anychain.diagnosis import Diagnosis, diagnose
 from anychain.explainer import TransactionExplainer
 from anychain.facts import Source, SourceKind, TransactionFacts
+from anychain.grounding import Grounder, Grounding
 from anychain.llm.base import LLMClient, LLMError, Message
 from anychain.observability import TraceEvent, capture_trace
-from anychain.prompt import FIRST_QUESTION, AnswerCheck, check_answer, facts_message, system_prompt
+from anychain.prompt import (
+    CITATION_REMINDER,
+    FIRST_QUESTION,
+    AnswerCheck,
+    check_answer,
+    facts_message,
+    system_prompt,
+)
 
 log = logging.getLogger(__name__)
 
@@ -43,6 +51,7 @@ class Report(BaseModel):
 
     facts: TransactionFacts
     diagnosis: Diagnosis | None
+    grounding: Grounding
     sources: list[Source]
     answer: Answer | None = None
     llm_error: str | None = None
@@ -80,11 +89,13 @@ class Assistant:
             log.info("analysis started for %s", tx_hash, extra={"event": "analysis_start"})
             facts = TransactionExplainer(self.ctx).explain(tx_hash)
             diagnosis = diagnose(facts, self.ctx.rpc, self.ctx.explorer)
-            sources = _all_sources(facts, diagnosis)
-            llm_context = build_llm_context(facts, diagnosis, sources)
+            grounding = Grounder(self.ctx.repositories).ground(facts, self._contract_names(facts))
+            sources = _all_sources(facts, diagnosis, grounding)
+            llm_context = build_llm_context(facts, diagnosis, sources, grounding)
             report = Report(
                 facts=facts,
                 diagnosis=diagnosis,
+                grounding=grounding,
                 sources=sources,
                 duration_ms=0,
             )
@@ -110,6 +121,15 @@ class Assistant:
         )
         return conversation
 
+    def _contract_names(self, facts: TransactionFacts) -> list[str]:
+        """Names the executed contract may have in source code, most specific first."""
+        names: list[str] = []
+        target = facts.target
+        if target is not None and facts.call is not None:
+            names += [n for n in (target.implementation_label, target.label) if n]
+            names.append(self.ctx.resolver.resolve(target.address).contract_name or "")
+        return [name for name in dict.fromkeys(names) if name]
+
     def answer(self, conversation: Conversation, question: str) -> Answer:
         if self.llm is None:
             raise LLMError("no LLM configured")
@@ -117,7 +137,20 @@ class Assistant:
         content = facts_message(conversation.llm_context, question) if first else question
         pending = [*conversation.messages, Message("user", content)]
         completion = self.llm.complete(self._system, pending)
-        check = check_answer(completion.text, conversation.llm_context, conversation.report.sources)
+        sources = conversation.report.sources
+        check = check_answer(completion.text, conversation.llm_context, sources)
+        if not check.citations:
+            # One self-correction round: smaller local models sometimes drop the citations.
+            log.info("answer had no citations; asking for a rewrite", extra={"event": "llm_retry"})
+            retry = [
+                *pending,
+                Message("assistant", completion.text),
+                Message("user", CITATION_REMINDER),
+            ]
+            second = self.llm.complete(self._system, retry)
+            second_check = check_answer(second.text, conversation.llm_context, sources)
+            if second_check.citations:
+                completion, check = second, second_check
         log.info(
             "llm answered with %s/%s",
             completion.provider,
@@ -147,25 +180,39 @@ class Assistant:
         )
 
 
-def _all_sources(facts: TransactionFacts, diagnosis: Diagnosis | None) -> list[Source]:
+def _all_sources(
+    facts: TransactionFacts, diagnosis: Diagnosis | None, grounding: Grounding
+) -> list[Source]:
     sources = list(facts.sources)
+
+    def add(kind: SourceKind, title: str, url: str) -> None:
+        if all(source.url != url for source in sources):
+            sources.append(Source(id=f"S{len(sources) + 1}", kind=kind, title=title, url=url))
+
     if diagnosis is not None and diagnosis.state_checks:
-        endpoint = diagnosis.state_checks[0].endpoint
-        sources.append(
-            Source(
-                id=f"S{len(sources) + 1}",
-                kind=SourceKind.RPC,
-                title="eth_call reads of current token balance/allowance",
-                url=endpoint,
-            )
+        add(
+            SourceKind.RPC,
+            "eth_call reads of current token balance/allowance",
+            diagnosis.state_checks[0].endpoint,
         )
+    for snippet in grounding.snippets:
+        where = f"{snippet.contract}.{snippet.name}" if snippet.contract else snippet.name
+        title = f"{where} ({snippet.kind}) in {snippet.repository}@{snippet.commit[:7]}"
+        add(SourceKind.REPOSITORY, title, snippet.url)
     return sources
 
 
+def _source_id(sources: list[Source], url: str | None) -> str | None:
+    return next((source.id for source in sources if source.url == url), None)
+
+
 def build_llm_context(
-    facts: TransactionFacts, diagnosis: Diagnosis | None, sources: list[Source]
+    facts: TransactionFacts,
+    diagnosis: Diagnosis | None,
+    sources: list[Source],
+    grounding: Grounding | None = None,
 ) -> dict[str, Any]:
-    """The JSON the model sees: facts without noise, the diagnosis, and the source list."""
+    """The JSON the model sees: facts, diagnosis, quoted source code and the source list."""
     transaction = facts.model_dump(mode="json", exclude={"sources"}, exclude_none=True)
     for event in transaction.get("events", []):
         if event.get("name"):
@@ -178,11 +225,34 @@ def build_llm_context(
         ],
     }
     if diagnosis is not None and diagnosis.state_checks:
-        rpc_source = sources[-1].id
         for check in context["diagnosis"]["state_checks"]:
-            check["source"] = rpc_source
-            check.pop("endpoint", None)
-    return context
+            check["source"] = _source_id(sources, check.pop("endpoint", None))
+    if grounding is not None:
+        context["source_code"] = [
+            {
+                "source": _source_id(sources, snippet.url),
+                "kind": snippet.kind.value,
+                "contract": snippet.contract,
+                "name": snippet.name,
+                "file": f"{snippet.path}:{snippet.start_line}-{snippet.end_line}",
+                "matched_by": snippet.matched_by,
+                "code": snippet.code + ("\n// ... (truncated)" if snippet.truncated else ""),
+            }
+            for snippet in grounding.snippets
+        ]
+        context["security_notes"] = [
+            {
+                "severity": note.severity.value,
+                "title": note.title,
+                "detail": note.detail,
+                "source": _source_id(sources, note.url) or note.url,
+            }
+            for note in grounding.security_notes
+        ]
+        if grounding.gaps:
+            context["source_code_gaps"] = [gap.detail for gap in grounding.gaps]
+    cleaned: dict[str, Any] = _drop_empty(context)
+    return cleaned
 
 
 def _drop_empty(value: Any) -> Any:

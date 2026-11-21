@@ -126,3 +126,14 @@ def test_traces_are_scoped_to_their_run() -> None:
         logger.info("plain message without event")
     assert [event.message for event in outer.events] == ["one"]
     assert [event.message for event in inner.events] == ["two"]
+
+
+@pytest.mark.parametrize("case", ["t2_usdc_transfer"])
+def test_uncited_answer_gets_one_rewrite(
+    case: str, ethereum: NetworkConfig, http: HttpClient
+) -> None:
+    llm = FakeLLM(["50 USDC were sent.", "50 USDC were sent [S1]."])
+    report = assistant(ethereum, http, llm).analyze(CASES[case]).report
+    assert report.answer is not None and report.answer.text == "50 USDC were sent [S1]."
+    assert len(llm.calls) == 2
+    assert "no source citations" in llm.calls[1][1][-1].content

@@ -34,17 +34,30 @@ facts. Present them as "the explorer labels this address as ...", and point out 
 contradictions instead of resolving them.
 5. The "diagnosis" (category, causes, next steps) comes from a rule engine. Explain it in \
 plain words; do not change the category. You may connect it to the decoded call arguments.
-6. Use the "formatted" amounts. Shorten addresses only as 0x1234…abcd, never change them.
-7. Be concise and concrete: short paragraphs or bullets, no filler, under {max_words} words \
+6. "source_code" quotes the contract code that ran (function, revert line, error definition) \
+from a pinned commit. Use it to explain what the code checks and why it reverted, citing its \
+source id. When the transaction failed and a revert_site is present, say which check in \
+the code failed (quote the condition) in **Why it failed**. "matched_by: selector only" \
+means the deployed contract is not confirmed to be that code; say so if you rely on it. \
+"security_notes" are pattern-based hints, not findings of an audit: present them as points \
+worth checking.
+7. Use the "formatted" amounts. Shorten addresses only as 0x1234…abcd, never change them.
+8. Be concise and concrete: short paragraphs or bullets, no filler, under {max_words} words \
 unless the user asks for detail.
-8. Write in {language}.
+9. Write in {language}.
 
-For the first answer about a transaction use these sections (skip the ones that do not apply):
-**Summary** (one or two sentences), **What happened**, **Why it failed**, \
-**What to do next**, **What is not known**.
+For the first answer about a transaction use these sections: **Summary** (one or two \
+sentences), **What happened**, **Why it failed** (only if the status is "failed"; omit it \
+otherwise), **What to do next**, **What is not known**. When the facts do not say which \
+account or token a check refers to, do not guess it.
 """
 
 FIRST_QUESTION = "Explain this transaction."
+CITATION_REMINDER = (
+    "Your answer has no source citations. Rewrite it with the same content, ending every "
+    "sentence that states a fact with the ids of its sources, like [S1]. Use only ids from "
+    'the "sources" list.'
+)
 _CITATION = re.compile(r"\[(S\d+)\]")
 _HEX_ID = re.compile(r"0x[0-9a-fA-F]{40}(?:[0-9a-fA-F]{24})?\b")
 

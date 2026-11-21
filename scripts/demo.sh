@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# End-to-end demo on Ethereum mainnet: explains a token transfer, a failed swap and a failed
+# bridge fill from the command line (one per explanation mode), then starts the web page.
+#
+#   scripts/demo.sh             # CLI demo, then the web page on http://127.0.0.1:8000
+#   scripts/demo.sh --no-serve  # CLI demo only
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+if ! command -v uv >/dev/null; then
+  echo "uv is required: https://docs.astral.sh/uv/getting-started/installation/" >&2
+  exit 1
+fi
+uv sync --quiet
+[ -f .env ] || cp .env.example .env
+
+llm_flag=()
+ollama_url="${LLM_BASE_URL:-http://localhost:11434}"
+if [ "${LLM_PROVIDER:-ollama}" = "ollama" ] && ! curl -sf "$ollama_url/api/tags" >/dev/null; then
+  echo "Ollama is not reachable at $ollama_url; showing the deterministic reports only."
+  echo "Start it (ollama serve) and pull the model (ollama pull qwen3:14b) for AI explanations."
+  llm_flag=(--no-llm)
+fi
+
+explain() {
+  local title=$1 hash=$2 mode=$3
+  printf '\n\033[1m== %s (mode: %s)\033[0m\n\n' "$title" "$mode"
+  uv run anychain explain "$hash" --network config/ethereum.yaml --mode "$mode" --trace \
+    ${llm_flag[@]+"${llm_flag[@]}"}
+}
+
+explain "USDC transfer" \
+  0x2fc8ba1a6228430fbb22b0162ab029530c1fcd3b9f4616eb737e21f8b05b4113 support
+explain "Failed swap (slippage)" \
+  0xc2a9444d3c9dd924c5c7cbbeae3c666ba243acc2a0021da4afaebbec042db77b developer
+explain "Failed bridge fill (custom error behind a proxy)" \
+  0xb89f251566ba6216f219d301ad9d88d329c6f98cbedfbc8c2851aa96e558f858 auditor
+
+printf '\nEvery request, repository fetch and LLM call is logged in logs/anychain.jsonl\n'
+
+if [ "${1:-}" != "--no-serve" ]; then
+  printf '\nWeb page on http://127.0.0.1:8000 (Ctrl+C to stop)\n'
+  exec uv run anychain serve
+fi

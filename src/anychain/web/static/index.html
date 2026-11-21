@@ -31,11 +31,11 @@
           </button>
           <div class="popover" id="history" role="menu"></div>
         </div>
-        <div class="lang" role="group" data-i18n-aria="language" aria-label="Language">
+        <button class="lang" type="button" role="switch" aria-checked="false" data-action="lang" data-i18n-aria="languageSwitch" aria-label="Português">
           <span class="lang-thumb" aria-hidden="true"></span>
-          <button type="button" data-lang="en" aria-pressed="true">EN</button>
-          <button type="button" data-lang="pt" aria-pressed="false">PT</button>
-        </div>
+          <span class="lang-opt" data-l="en" aria-hidden="true">EN</span>
+          <span class="lang-opt" data-l="pt" aria-hidden="true">PT</span>
+        </button>
         <span class="model" id="model" hidden></span>
       </nav>
     </div>
@@ -48,10 +48,14 @@
         <label class="visually-hidden" for="hash" data-i18n="hashLabel">Transaction hash</label>
         <input id="hash" name="hash" class="hash-input" type="text" autocomplete="off" spellcheck="false"
                data-i18n-placeholder="hashPlaceholder" placeholder="Transaction hash, 0x…" aria-describedby="form-error">
-        <label class="visually-hidden" for="network" data-i18n="network">Network</label>
-        <div class="select-wrap">
-          <select id="network" name="network" class="network-select"></select>
-          <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
+        <select id="network" name="network" class="visually-hidden" tabindex="-1" aria-hidden="true"></select>
+        <div class="netpick">
+          <button type="button" class="network-select" id="network-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="network-list">
+            <span class="visually-hidden" data-i18n="network">Network</span>
+            <span id="network-label"></span>
+            <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
+          </button>
+          <div class="popover netlist" id="network-list" role="listbox" data-i18n-aria="network" aria-label="Network"></div>
         </div>
         <button id="submit" class="btn btn-primary" type="submit"><span data-i18n="analyze">Analyze</span></button>
       </form>

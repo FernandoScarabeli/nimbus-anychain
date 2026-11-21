@@ -25,6 +25,9 @@ const els = {
   historyBtn: byId("history-btn"),
   history: byId("history"),
   lang: $(".lang"),
+  networkBtn: byId("network-btn"),
+  networkLabel: byId("network-label"),
+  networkList: byId("network-list"),
 };
 
 const state = {
@@ -220,7 +223,8 @@ async function loadNetworks() {
   state.llm = data.llm;
   for (const network of data.networks) state.networks.set(network.id, network);
   els.network.innerHTML = data.networks.map((n) => `<option value="${esc(n.id)}">${esc(n.name)}</option>`).join("");
-  if (data.default) els.network.value = data.default;
+  renderNetworkList();
+  setNetwork(data.default || data.networks[0]?.id);
   renderModel();
 }
 
@@ -242,7 +246,7 @@ async function start(hash, network) {
   }
   closeHistory();
   els.hash.value = hash;
-  els.network.value = network;
+  setNetwork(network);
   els.submit.disabled = true;
   els.submit.classList.add("is-loading");
   stopPolling();
@@ -281,7 +285,7 @@ async function reopen(entry) {
   try {
     const analysis = await api(`/api/analyses/${entry.id}`);
     els.hash.value = analysis.tx_hash;
-    els.network.value = analysis.network;
+    setNetwork(analysis.network);
     const mount = () => {
       els.main.classList.remove("is-empty");
       els.navNew.hidden = false;
@@ -797,6 +801,43 @@ function renderTrace(analysis) {
   }
 }
 
+/* ---------- network picker ---------- */
+
+function setNetwork(id) {
+  if (!id || !state.networks.has(id)) return;
+  els.network.value = id;
+  els.networkLabel.textContent = state.networks.get(id).name;
+  for (const option of els.networkList.querySelectorAll("[data-network]")) {
+    option.setAttribute("aria-selected", String(option.dataset.network === id));
+  }
+}
+
+function renderNetworkList() {
+  const check = '<svg class="net-check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7"/></svg>';
+  els.networkList.innerHTML = [...state.networks.values()]
+    .map((n) => {
+      const host = n.explorer.replace(/^https?:\/\//, "");
+      return `<button class="net-option" type="button" role="option" data-network="${esc(n.id)}" aria-selected="${n.id === els.network.value}">
+        <span class="net-name">${esc(n.name)}</span>
+        <span class="net-meta">${esc(t("chain", n.chain_id, host))}</span>${check}
+      </button>`;
+    })
+    .join("");
+}
+
+function openNetworks() {
+  closeHistory();
+  els.networkList.classList.add("is-open");
+  els.networkBtn.setAttribute("aria-expanded", "true");
+  const selected = els.networkList.querySelector('[aria-selected="true"]') || els.networkList.querySelector("[data-network]");
+  selected?.focus({ preventScroll: true });
+}
+
+function closeNetworks() {
+  els.networkList.classList.remove("is-open");
+  els.networkBtn.setAttribute("aria-expanded", "false");
+}
+
 /* ---------- history ---------- */
 
 function loadHistory() {
@@ -848,6 +889,7 @@ function renderHistory() {
 }
 
 function openHistory() {
+  closeNetworks();
   renderHistory();
   els.history.classList.add("is-open");
   els.historyBtn.setAttribute("aria-expanded", "true");
@@ -866,8 +908,8 @@ function applyStaticText() {
   for (const el of document.querySelectorAll("[data-i18n]")) el.textContent = t(el.dataset.i18n);
   for (const el of document.querySelectorAll("[data-i18n-placeholder]")) el.placeholder = t(el.dataset.i18nPlaceholder);
   for (const el of document.querySelectorAll("[data-i18n-aria]")) el.setAttribute("aria-label", t(el.dataset.i18nAria));
-  els.lang.dataset.lang = state.lang;
-  for (const button of els.lang.querySelectorAll("[data-lang]")) button.setAttribute("aria-pressed", String(button.dataset.lang === state.lang));
+  els.lang.setAttribute("aria-checked", String(state.lang === "pt"));
+  if (state.networks.size) renderNetworkList();
   if (state.networks.size) renderModel();
 }
 
@@ -923,6 +965,7 @@ document.addEventListener("mouseout", (event) => {
 document.addEventListener("click", async (event) => {
   const target = event.target;
   if (!target.closest(".menu")) closeHistory();
+  if (!target.closest(".netpick")) closeNetworks();
 
   const action = target.closest("[data-action]")?.dataset.action;
   if (action === "home" || action === "new") {
@@ -935,9 +978,15 @@ document.addEventListener("click", async (event) => {
     if (a) start(a.tx_hash, a.network);
     return;
   }
-  const lang = target.closest("[data-lang]")?.dataset.lang;
-  if (lang) {
-    setLang(lang);
+  if (action === "lang") {
+    setLang(state.lang === "pt" ? "en" : "pt");
+    return;
+  }
+  const option = target.closest("[data-network]");
+  if (option) {
+    setNetwork(option.dataset.network);
+    closeNetworks();
+    els.networkBtn.focus();
     return;
   }
   const item = target.closest("[data-history]");
@@ -972,6 +1021,32 @@ document.addEventListener("keydown", (event) => {
     closeHistory();
     els.historyBtn.focus();
   }
+  if (event.key === "Escape" && els.networkList.classList.contains("is-open")) {
+    closeNetworks();
+    els.networkBtn.focus();
+  }
+});
+
+els.networkBtn.addEventListener("click", () => {
+  if (els.networkList.classList.contains("is-open")) closeNetworks();
+  else openNetworks();
+});
+els.networkBtn.addEventListener("keydown", (event) => {
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    openNetworks();
+  }
+});
+els.networkList.addEventListener("keydown", (event) => {
+  const options = [...els.networkList.querySelectorAll("[data-network]")];
+  const index = options.indexOf(document.activeElement);
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    const next = (index + (event.key === "ArrowDown" ? 1 : -1) + options.length) % options.length;
+    options[next]?.focus();
+  } else if (event.key === "Tab") {
+    closeNetworks();
+  }
 });
 
 addEventListener("scroll", () => els.topbar.classList.toggle("is-scrolled", scrollY > 4), { passive: true });
@@ -1002,7 +1077,7 @@ els.hash.addEventListener("input", () => (els.error.textContent = ""));
   const params = new URLSearchParams(location.search);
   const tx = params.get("tx");
   const network = params.get("network");
-  if (network && state.networks.has(network)) els.network.value = network;
+  if (network && state.networks.has(network)) setNetwork(network);
   if (tx) {
     // Reuse the analysis from this browser's history when the server still has it.
     const known = loadHistory().find((e) => e.tx === tx.trim() && e.network === els.network.value);

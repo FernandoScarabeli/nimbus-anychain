@@ -1,0 +1,523 @@
+"""Rule-based failure diagnosis. Deterministic: every conclusion cites the fact that triggered it.
+
+The revert payload is classified into a failure category (slippage, balance, allowance,
+permission, ...). Each category carries the usual causes and concrete next steps. When the
+category involves a token balance or allowance, the current on-chain state is read with
+``eth_call`` and reported as context, clearly labeled as *current* state rather than the state
+at the time of the transaction.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from dataclasses import dataclass
+from enum import StrEnum
+from typing import Any
+
+from eth_abi.abi import encode
+from pydantic import BaseModel, ConfigDict, Field
+
+from anychain.abi.decoder import RevertKind
+from anychain.errors import UpstreamError
+from anychain.facts import TransactionFacts, format_amount
+from anychain.models import TokenInfo
+from anychain.render import address
+from anychain.sources.blockscout import BlockscoutClient
+from anychain.sources.rpc import RpcClient
+
+log = logging.getLogger(__name__)
+
+BALANCE_OF = "0x70a08231"
+ALLOWANCE = "0xdd62ed3e"
+
+
+class Category(StrEnum):
+    OUT_OF_GAS = "out_of_gas"
+    SLIPPAGE = "slippage"
+    INSUFFICIENT_LIQUIDITY = "insufficient_liquidity"
+    INSUFFICIENT_BALANCE = "insufficient_balance"
+    INSUFFICIENT_ALLOWANCE = "insufficient_allowance"
+    TOKEN_TRANSFER_FAILED = "token_transfer_failed"
+    PERMISSION = "permission"
+    INVALID_SIGNATURE = "invalid_signature"
+    DEADLINE = "deadline_expired"
+    PAUSED = "paused"
+    ALREADY_PROCESSED = "already_processed"
+    WRONG_VALUE = "wrong_native_value"
+    INVALID_INPUT = "invalid_input"
+    ARITHMETIC = "arithmetic_error"
+    ASSERTION = "assertion_failed"
+    UNRECOGNIZED_REASON = "unrecognized_reason"
+    UNKNOWN_CUSTOM_ERROR = "unknown_custom_error"
+    NO_REASON = "no_revert_reason"
+    UNKNOWN = "unknown"
+
+
+class Confidence(StrEnum):
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+
+class StateCheck(_Model):
+    """A read-only eth_call made to add on-chain context to the diagnosis."""
+
+    description: str
+    call: str
+    block: str
+    result: str
+    note: str
+    endpoint: str
+
+
+class Diagnosis(_Model):
+    category: Category
+    headline: str
+    confidence: Confidence
+    evidence: list[str]
+    likely_causes: list[str]
+    next_steps: list[str]
+    state_checks: list[StateCheck] = Field(default_factory=list)
+    sources: list[str] = Field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class _Playbook:
+    headline: str
+    causes: tuple[str, ...]
+    steps: tuple[str, ...]
+
+
+# Ordered: the first matching pattern wins, so specific patterns come before generic ones.
+_PATTERNS: tuple[tuple[Category, re.Pattern[str]], ...] = tuple(
+    (category, re.compile(pattern, re.IGNORECASE))
+    for category, pattern in (
+        (
+            Category.SLIPPAGE,
+            r"insufficient.?output|excessive.?input|too.?little.?received|"
+            r"too.?much.?requested|slippage|min.?(amount|return|out)|price.?impact|"
+            r"output.?amount|return.?amount",
+        ),
+        (Category.INSUFFICIENT_LIQUIDITY, r"insufficient.?liquidity|liquidity"),
+        (Category.INSUFFICIENT_ALLOWANCE, r"allowance|not.?approved|insufficient.?approval"),
+        (
+            Category.TOKEN_TRANSFER_FAILED,
+            r"transfer.?from.?failed|^stf$|transfer.?failed|"
+            r"safeerc20|transferhelper",
+        ),
+        (Category.INSUFFICIENT_BALANCE, r"balance|insufficient.?funds|exceeds.?balance"),
+        (Category.INVALID_SIGNATURE, r"signature|ecdsa|signer"),
+        (
+            Category.PERMISSION,
+            r"owner|unauthori[sz]ed|not.?authori[sz]ed|access.?control|"
+            r"forbidden|not.?allowed|caller.?is.?not|only[A-Z_ ]|missing.?role|permission|"
+            r"access.?denied|onlyowner|notowner",
+        ),
+        (Category.DEADLINE, r"expired|deadline|too.?late|timeout"),
+        (Category.PAUSED, r"paused|pausable|enforced.?pause"),
+        (
+            Category.ALREADY_PROCESSED,
+            r"already|filled|claimed|executed|duplicate|used.?nonce|"
+            r"nonce.?used|replay",
+        ),
+        (
+            Category.WRONG_VALUE,
+            r"msg.?value|insufficient.?value|value.?mismatch|invalid.?value|"
+            r"incorrect.?(eth|value)",
+        ),
+        (
+            Category.INVALID_INPUT,
+            r"invalid|zero.?address|identical|wrong|bad.?input|"
+            r"not.?supported|unsupported",
+        ),
+    )
+)
+
+_PLAYBOOKS: dict[Category, _Playbook] = {
+    Category.OUT_OF_GAS: _Playbook(
+        "The transaction ran out of gas.",
+        (
+            "The gas limit was set below what the execution needed.",
+            "The contract did more work than when the gas was estimated (state changed "
+            "between estimation and inclusion, or a loop grew).",
+        ),
+        (
+            "Re-estimate gas with eth_estimateGas against the current state.",
+            "Resubmit with a higher gas limit (for example 20-30% above the estimate).",
+            "If it keeps failing, check for unbounded loops or very large inputs in the call.",
+        ),
+    ),
+    Category.SLIPPAGE: _Playbook(
+        "The trade would have returned less than the minimum the sender accepted (slippage).",
+        (
+            "The price moved between quoting and execution (other trades in the same or "
+            "earlier blocks).",
+            "The slippage tolerance (minimum output) was too tight for the pool's volatility.",
+            "The pool has low liquidity, so the trade itself moved the price a lot.",
+        ),
+        (
+            "Request a fresh quote and resubmit.",
+            "If the price is acceptable, widen the slippage tolerance slightly; very wide "
+            "tolerances expose the trade to sandwich attacks.",
+            "Check the pool's liquidity; split large trades or use another route.",
+        ),
+    ),
+    Category.INSUFFICIENT_LIQUIDITY: _Playbook(
+        "The pool or protocol did not have enough liquidity for this operation.",
+        (
+            "The pool reserves are too small for the requested amount.",
+            "The route goes through an empty or newly created pool.",
+        ),
+        (
+            "Reduce the amount or route the trade through deeper pools.",
+            "Check the pool reserves on the explorer before retrying.",
+        ),
+    ),
+    Category.INSUFFICIENT_BALANCE: _Playbook(
+        "An account did not have enough balance for the operation.",
+        (
+            "The sender's token (or native) balance was lower than the amount being moved.",
+            "A previous transaction spent the balance before this one was included.",
+            "Fees or transfer taxes on the token reduce the amount actually available.",
+        ),
+        (
+            "Check the sender's balance of the token involved and lower the amount if needed.",
+            "Wait for pending transactions that spend the same balance before retrying.",
+        ),
+    ),
+    Category.INSUFFICIENT_ALLOWANCE: _Playbook(
+        "The contract was not allowed to spend enough of the sender's tokens (allowance).",
+        (
+            "approve() was never called for this spender, or for a smaller amount.",
+            "The allowance was consumed by an earlier transaction.",
+        ),
+        (
+            "Call approve(spender, amount) on the token for the contract being called, then retry.",
+            "Prefer approving the exact amount instead of an unlimited allowance.",
+        ),
+    ),
+    Category.TOKEN_TRANSFER_FAILED: _Playbook(
+        "A token transfer inside the call failed.",
+        (
+            "Insufficient token balance of the payer.",
+            "Missing or too small allowance for the contract moving the tokens.",
+            "The token blocks the transfer (paused, blacklist, transfer tax or hook).",
+        ),
+        (
+            "Check the payer's balance and the allowance granted to the calling contract.",
+            "Check whether the token restricts transfers (pause, blacklist, fees).",
+        ),
+    ),
+    Category.PERMISSION: _Playbook(
+        "The sender is not allowed to call this function.",
+        (
+            "The function is restricted to an owner, admin or specific role.",
+            "The call was sent from a different account than intended.",
+        ),
+        (
+            "Check which account or role the function requires (owner(), hasRole()).",
+            "Send the transaction from the authorized account, or request the role.",
+        ),
+    ),
+    Category.INVALID_SIGNATURE: _Playbook(
+        "A signature included in the call was rejected.",
+        (
+            "The signed message does not match the call parameters (wrong chain id, nonce, "
+            "deadline or amount).",
+            "The signature was produced by a different key than the contract expects.",
+            "The signature was already used.",
+        ),
+        (
+            "Regenerate the signature for the exact parameters, chain id and nonce.",
+            "Confirm the signer address the contract expects.",
+        ),
+    ),
+    Category.DEADLINE: _Playbook(
+        "The transaction was included after its deadline.",
+        (
+            "The deadline parameter was too short for current network conditions.",
+            "The transaction waited in the mempool because of a low fee.",
+        ),
+        (
+            "Resubmit with a later deadline.",
+            "Use a fee high enough for timely inclusion.",
+        ),
+    ),
+    Category.PAUSED: _Playbook(
+        "The contract (or the token) is paused.",
+        ("Operators paused the contract, typically during an incident or upgrade.",),
+        (
+            "Check the project's official channels for the pause reason and expected end.",
+            "Do not retry until the contract is unpaused (read paused() with eth_call).",
+        ),
+    ),
+    Category.ALREADY_PROCESSED: _Playbook(
+        "The action had already been completed, so this transaction was rejected.",
+        (
+            "Another party (or another transaction from the same sender) executed the same "
+            "action first; the sender lost the race.",
+            "The transaction was a duplicate submission.",
+        ),
+        (
+            "Check the status of the action (order, relay, claim) before retrying; "
+            "resubmitting will fail the same way.",
+            "Only the gas fee was spent; no funds moved in a reverted transaction.",
+        ),
+    ),
+    Category.WRONG_VALUE: _Playbook(
+        "The amount of native currency sent with the call was not what the contract expected.",
+        ("msg.value was missing, too low or did not match an amount parameter.",),
+        ("Resend with the value the function expects (check the contract's documentation).",),
+    ),
+    Category.INVALID_INPUT: _Playbook(
+        "The contract rejected one of the call's parameters.",
+        ("A parameter is out of range, malformed or not supported by the contract.",),
+        ("Compare the decoded parameters with what the function expects in its source code.",),
+    ),
+    Category.ARITHMETIC: _Playbook(
+        "An arithmetic check failed (overflow, underflow or division by zero).",
+        (
+            "An amount was larger than the contract can handle, or a subtraction went below "
+            "zero (often a balance or allowance smaller than the amount).",
+            "A divisor was zero (for example an empty pool or zero total supply).",
+        ),
+        (
+            "Check amounts and balances involved in the call.",
+            "Read the function's source around the arithmetic to find which value failed.",
+        ),
+    ),
+    Category.ASSERTION: _Playbook(
+        "An internal consistency check (assert or a compiler check) failed.",
+        ("This usually signals a bug or an unexpected state in the contract.",),
+        (
+            "Report it to the contract maintainers with the transaction hash.",
+            "Do not retry with the same parameters.",
+        ),
+    ),
+    Category.UNRECOGNIZED_REASON: _Playbook(
+        "The contract reverted with a message that does not match a known failure pattern.",
+        ("The reason is specific to this contract's logic.",),
+        (
+            "Find the message in the contract's source code to see which check failed.",
+            "Compare the decoded call parameters with that check.",
+        ),
+    ),
+    Category.UNKNOWN_CUSTOM_ERROR: _Playbook(
+        "The contract reverted with a custom error that could not be decoded.",
+        ("The error selector is not in any available ABI.",),
+        (
+            "Verify the contract on the explorer, or add its repository to the network "
+            "config so the error can be decoded.",
+            "Search the selector in a public signature database (4byte.directory).",
+        ),
+    ),
+    Category.NO_REASON: _Playbook(
+        "The transaction reverted without a reason.",
+        (
+            "A require() without a message or a bare revert() in the contract.",
+            "A low-level call to another contract failed and the error was not forwarded.",
+            "The called address has no code, or the function does not exist and the contract "
+            "has no fallback.",
+        ),
+        (
+            "Look at the failed internal calls to see where the revert started.",
+            "Simulate the call (eth_call or a tracer) with the same parameters to locate it.",
+        ),
+    ),
+    Category.UNKNOWN: _Playbook(
+        "The transaction failed, but the reason could not be determined.",
+        ("The revert data is not available from the configured explorer or RPC node.",),
+        (
+            "Use an archive or tracing RPC node to recover the revert data.",
+            "Check the transaction on another explorer for a decoded reason.",
+        ),
+    ),
+}
+
+# Categories where the token balance/allowance of the sender is worth reading on-chain.
+_TOKEN_STATE_CATEGORIES = {
+    Category.INSUFFICIENT_BALANCE,
+    Category.INSUFFICIENT_ALLOWANCE,
+    Category.TOKEN_TRANSFER_FAILED,
+    Category.ARITHMETIC,
+}
+
+
+def classify_text(text: str) -> Category | None:
+    """Category for a revert message or custom error name, if any pattern matches."""
+    spaced = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", text)  # RelayFilled -> Relay Filled
+    for category, pattern in _PATTERNS:
+        if pattern.search(text) or pattern.search(spaced):
+            return category
+    return None
+
+
+def diagnose(
+    facts: TransactionFacts,
+    rpc: RpcClient | None = None,
+    explorer: BlockscoutClient | None = None,
+) -> Diagnosis | None:
+    """Diagnosis for a failed transaction; None for successful ones."""
+    failure = facts.failure
+    if facts.status != "failed" or failure is None:
+        return None
+    revert = failure.revert
+    evidence: list[str] = []
+    category, confidence = Category.UNKNOWN, Confidence.LOW
+
+    if revert is None or revert.kind is RevertKind.EMPTY:
+        if failure.out_of_gas:
+            category, confidence = Category.OUT_OF_GAS, Confidence.HIGH
+            evidence.append(f"Gas used ({facts.gas_used:,}) reached the gas limit.")
+        elif revert is not None:
+            category, confidence = Category.NO_REASON, Confidence.MEDIUM
+            evidence.append("The revert carried no data.")
+    elif revert.kind is RevertKind.ERROR_STRING:
+        message = revert.message or ""
+        evidence.append(f'Revert reason string: "{message}".')
+        matched = classify_text(message)
+        category = matched or Category.UNRECOGNIZED_REASON
+        confidence = Confidence.HIGH if matched else Confidence.MEDIUM
+    elif revert.kind is RevertKind.PANIC:
+        evidence.append(f"Solidity panic 0x{revert.panic_code or 0:02x}: {revert.message}.")
+        category = Category.ARITHMETIC if revert.panic_code in (0x11, 0x12) else Category.ASSERTION
+        if revert.panic_code in (0x32, 0x21, 0x31):
+            category = Category.INVALID_INPUT
+        confidence = Confidence.HIGH
+    elif revert.kind is RevertKind.CUSTOM_ERROR:
+        evidence.append(f"Custom error {revert.signature}.")
+        matched = classify_text(revert.name or "")
+        category = matched or Category.UNRECOGNIZED_REASON
+        confidence = Confidence.MEDIUM if matched else Confidence.LOW
+    else:
+        evidence.append(f"Custom error with unknown selector {revert.selector}.")
+        category, confidence = Category.UNKNOWN_CUSTOM_ERROR, Confidence.LOW
+
+    if failure.out_of_gas and category is not Category.OUT_OF_GAS:
+        evidence.append("Gas used also reached the gas limit.")
+    for frame in failure.failed_internal_calls[:3]:
+        evidence.append(
+            f"Failing internal {frame.type} from {address(frame.sender)} to {address(frame.to)}"
+            + (f" ({frame.error})" if frame.error else "")
+            + "."
+        )
+    if failure.revert_source:
+        evidence.append(f"Revert data: {failure.revert_source}.")
+    if facts.fee is not None:
+        evidence.append(
+            f"The sender still paid {facts.fee.formatted} in fees; reverted transactions "
+            "consume gas but move no funds."
+        )
+
+    playbook = _PLAYBOOKS[category]
+    causes = list(playbook.causes)
+    if any(gap.topic == "abi" for gap in facts.gaps) and category is not Category.UNKNOWN:
+        causes.append(
+            "The executed contract has no available ABI, so which account or parameter "
+            "triggered the check cannot be confirmed from the data."
+        )
+    checks = []
+    if category in _TOKEN_STATE_CATEGORIES and rpc is not None:
+        checks = _token_state_checks(facts, rpc, explorer)
+
+    return Diagnosis(
+        category=category,
+        headline=playbook.headline,
+        confidence=confidence,
+        evidence=evidence,
+        likely_causes=causes,
+        next_steps=list(playbook.steps),
+        state_checks=checks,
+        sources=failure.sources,
+    )
+
+
+def _token_state_checks(
+    facts: TransactionFacts, rpc: RpcClient, explorer: BlockscoutClient | None
+) -> list[StateCheck]:
+    """Current balance and allowance of the sender for the token the call tried to move."""
+    token, amount = _token_and_amount(facts)
+    if token is None or facts.target is None:
+        return []
+    owner, spender = facts.sender.address, facts.target.address
+    info = _token_info(token, explorer)
+    symbol = info.symbol if info else None
+    decimals = info.decimals if info else None
+    checks: list[StateCheck] = []
+    note = (
+        "Current state (latest block), not the state when the transaction ran; it shows "
+        "whether retrying now would pass this check."
+    )
+    reads = [
+        (f"Balance of the sender in {symbol or token}", BALANCE_OF, ["address"], [owner]),
+        (
+            f"Allowance from the sender to {address(spender)}",
+            ALLOWANCE,
+            ["address", "address"],
+            [owner, spender],
+        ),
+    ]
+    if token == spender:  # a direct token transfer needs no allowance
+        reads = reads[:1]
+    for description, selector, types, args in reads:
+        data = selector + encode(types, args).hex()
+        try:
+            raw = int(rpc.call(token, data), 16)
+        except (UpstreamError, ValueError) as exc:
+            log.info("state check failed: %s", exc)
+            continue
+        result = format_amount(raw, decimals, symbol).formatted
+        if amount is not None:
+            needed = format_amount(amount, decimals, symbol).formatted
+            verdict = "enough" if raw >= amount else "NOT enough"
+            result += f" ({verdict} for the {needed} in the call)"
+        checks.append(
+            StateCheck(
+                description=description,
+                call=f"eth_call {token} {selector}",
+                block="latest",
+                result=result,
+                note=note,
+                endpoint=rpc.url,
+            )
+        )
+    return checks
+
+
+def _token_and_amount(facts: TransactionFacts) -> tuple[str | None, int | None]:
+    """Best-effort guess of the token being spent and the amount, from the decoded call."""
+    call = facts.call
+    if call is None or not call.function:
+        return None, None
+    args: dict[str, Any] = call.arguments
+    amount = next(
+        (
+            int(args[name])
+            for name in ("amountIn", "amount", "value", "wad", "amountInMax", "inputAmount")
+            if isinstance(args.get(name), int)
+        ),
+        None,
+    )
+    if call.function in ("transfer", "transferFrom", "approve"):
+        return call.contract, amount
+    path = args.get("path")
+    if isinstance(path, list) and path and isinstance(path[0], str):
+        return path[0], amount
+    for name in ("token", "tokenIn", "inputToken", "asset"):
+        if isinstance(args.get(name), str) and len(args[name]) == 42:
+            return args[name], amount
+    return None, None
+
+
+def _token_info(token: str, explorer: BlockscoutClient | None) -> TokenInfo | None:
+    if explorer is None:
+        return None
+    try:
+        return explorer.token(token)
+    except UpstreamError:
+        return None

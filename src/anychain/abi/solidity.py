@@ -36,6 +36,7 @@ class Definition:
     header: str  # signature text up to the body, whitespace-collapsed
     params_text: str
     anonymous: bool = False
+    has_body: bool = False
 
     def is_view(self) -> bool:
         return bool(re.search(r"\b(view|pure)\b", self.header))
@@ -70,6 +71,20 @@ class SourceIndex:
 
     def lines(self, path: str, start: int, end: int) -> str:
         return "\n".join(self._texts[path][start - 1 : end])
+
+    def files(self) -> list[str]:
+        return list(self._texts)
+
+    def search(
+        self, pattern: re.Pattern[str], paths: list[str] | None = None
+    ) -> list[tuple[str, int]]:
+        """(path, line number) of every source line matching ``pattern``."""
+        hits = []
+        for path in paths if paths is not None else self._texts:
+            for number, line in enumerate(self._texts.get(path, []), start=1):
+                if pattern.search(line):
+                    hits.append((path, number))
+        return hits
 
     def find(self, kind: str, name: str, contract: str | None = None) -> list[Definition]:
         return [
@@ -184,6 +199,7 @@ def _scan_definitions(scan: _FileScan) -> list[Definition]:
                 params_text=scan.clean[open_paren + 1 : close_paren],
                 anonymous=match[1] == "event"
                 and "anonymous" in scan.clean[close_paren : max(body_start, close_paren + 1)],
+                has_body=body_start >= 0 and scan.clean[body_start] == "{",
             )
         )
     return definitions

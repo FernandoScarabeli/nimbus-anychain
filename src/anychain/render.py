@@ -1,0 +1,119 @@
+"""Plain-text rendering of transaction facts. Deterministic: no AI involved."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+from eth_utils.address import to_checksum_address
+
+from anychain.facts import Party, TransactionFacts, Transfer
+
+MAX_ARG_CHARS = 120
+
+
+def address(value: str | None, label: str | None = None) -> str:
+    if not value:
+        return "-"
+    text = to_checksum_address(value) if len(value) == 42 else value
+    return f"{text} ({label})" if label else text
+
+
+def party(value: Party | None) -> str:
+    if value is None:
+        return "-"
+    text = address(value.address, value.label)
+    if value.implementation:
+        logic = address(value.implementation, value.implementation_label)
+        text += f", proxy for {logic}"
+    return text
+
+
+def render_facts(facts: TransactionFacts) -> str:
+    lines = [
+        f"Transaction {facts.hash}",
+        f"Network: {facts.network} (chain {facts.chain_id}) | Status: {facts.status.upper()}"
+        + (f" | Block {facts.block_number}" if facts.block_number else "")
+        + (f" | {facts.timestamp:%Y-%m-%d %H:%M:%S} UTC" if facts.timestamp else ""),
+        f"From: {party(facts.sender)}",
+        f"To:   {party(facts.target)}"
+        if facts.target
+        else f"Created contract: {address(facts.created_contract)}",
+        f"Value: {facts.value.formatted} | Fee: {facts.fee.formatted if facts.fee else '-'}"
+        + (
+            f" | Gas used {facts.gas_used:,} of {facts.gas_limit:,}"
+            if facts.gas_used and facts.gas_limit
+            else ""
+        ),
+    ]
+    for note in (facts.sender.note, facts.target.note if facts.target else None):
+        if note:
+            lines.append(f"Note: {note}")
+    for who in (facts.sender, facts.target):
+        if who and who.third_party_tags:
+            lines.append(
+                f"Explorer labels for {address(who.address)} (third-party, not on-chain): "
+                + ", ".join(who.third_party_tags)
+            )
+
+    if facts.call:
+        call = facts.call
+        if call.function:
+            lines.append(f"\nCall: {call.signature} [ABI: {call.decoded_with}]")
+            lines += [f"  {name} = {_short(value)}" for name, value in call.arguments.items()]
+        else:
+            lines.append(f"\nCall: unknown function, selector {call.selector} (no ABI)")
+
+    if facts.transfers:
+        lines.append("\nTransfers:")
+        lines += [f"  - {_transfer(item)}" for item in facts.transfers]
+
+    if facts.events:
+        lines.append("\nEvents:")
+        for event in facts.events:
+            emitter = address(event.contract, event.contract_label)
+            if event.name:
+                args = ", ".join(f"{k}={_short(v, 40)}" for k, v in event.arguments.items())
+                lines.append(f"  #{event.log_index} {event.name}({args}) from {emitter}")
+            else:
+                lines.append(f"  #{event.log_index} undecoded log from {emitter}")
+
+    if facts.failure:
+        failure = facts.failure
+        lines.append("\nFailure:")
+        revert = failure.revert
+        if revert is not None:
+            detail = revert.message or revert.signature or revert.selector or revert.raw
+            lines.append(f"  Revert ({revert.kind}): {detail}")
+            if revert.params:
+                lines += [f"    {p.name} = {_short(p.value)}" for p in revert.params]
+            lines.append(f"  How it was obtained: {failure.revert_source}")
+        if failure.out_of_gas:
+            lines.append("  The transaction used all of its gas limit (out of gas).")
+        for frame in failure.failed_internal_calls:
+            lines.append(
+                f"  Failed internal {frame.type}: {address(frame.sender)} -> {address(frame.to)}"
+                f" ({frame.error or 'no error message'})"
+            )
+
+    if facts.gaps:
+        lines.append("\nWhat is unknown:")
+        lines += [f"  - [{gap.topic}] {gap.detail}" for gap in facts.gaps]
+
+    lines.append("\nSources:")
+    lines += [f"  [{source.id}] {source.title}: {source.url}" for source in facts.sources]
+    return "\n".join(lines)
+
+
+def _transfer(item: Transfer) -> str:
+    what = item.amount.formatted if item.amount else f"token #{item.token_id}"
+    if item.standard == "ERC-721":
+        what = f"{item.token_label or 'NFT'} #{item.token_id}"
+    elif item.token and not (item.amount and item.amount.symbol):
+        what += f" of token {address(item.token)}"
+    return f"{what} from {address(item.sender)} to {address(item.recipient)} ({item.via})"
+
+
+def _short(value: Any, limit: int = MAX_ARG_CHARS) -> str:
+    text = value if isinstance(value, str) else json.dumps(value, default=str)
+    return text if len(text) <= limit else text[: limit - 3] + "..."

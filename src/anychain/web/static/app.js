@@ -295,7 +295,7 @@ async function reopen(entry) {
     setUrl(analysis.tx_hash, analysis.network);
     show(analysis);
   } catch (error) {
-    if (error.status === 404) start(entry.tx, entry.network);
+    start(entry.tx, entry.network);
   }
 }
 
@@ -1003,6 +1003,11 @@ els.hash.addEventListener("input", () => (els.error.textContent = ""));
   const tx = params.get("tx");
   const network = params.get("network");
   if (network && state.networks.has(network)) els.network.value = network;
-  if (tx) start(tx.trim(), els.network.value);
+  if (tx) {
+    // Reuse the analysis from this browser's history when the server still has it.
+    const known = loadHistory().find((e) => e.tx === tx.trim() && e.network === els.network.value);
+    if (known) reopen(known);
+    else start(tx.trim(), els.network.value);
+  }
   else els.hash.focus();
 })();

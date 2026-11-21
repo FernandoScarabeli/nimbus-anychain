@@ -62,6 +62,7 @@ class Analysis:
     id: str
     network: str
     tx_hash: str
+    language: str = "en"
     created: float = field(default_factory=time.time)
     phase: Phase = Phase.ANALYZING
     phase_started: float = field(default_factory=time.time)
@@ -86,7 +87,7 @@ class AnalysisStore:
 
     def __init__(
         self,
-        assistant_for: Callable[[str], Assistant],
+        assistant_for: Callable[[str, str], Assistant],
         submit: Submit | None = None,
     ) -> None:
         self._assistant_for = assistant_for
@@ -98,8 +99,10 @@ class AnalysisStore:
         with self._lock:
             return self._analyses.get(analysis_id)
 
-    def start(self, network: str, tx_hash: str) -> Analysis:
-        analysis = Analysis(id=uuid.uuid4().hex[:12], network=network, tx_hash=tx_hash)
+    def start(self, network: str, tx_hash: str, language: str = "en") -> Analysis:
+        analysis = Analysis(
+            id=uuid.uuid4().hex[:12], network=network, tx_hash=tx_hash, language=language
+        )
         with self._lock:
             self._analyses[analysis.id] = analysis
             while len(self._analyses) > MAX_ANALYSES:
@@ -116,7 +119,7 @@ class AnalysisStore:
 
     def _run(self, analysis: Analysis) -> None:
         try:
-            assistant = self._assistant_for(analysis.network)
+            assistant = self._assistant_for(analysis.network, analysis.language)
             with capture_trace() as trace:
                 analysis.trace = trace
                 conversation = assistant.prepare(analysis.tx_hash)
@@ -173,6 +176,7 @@ def snapshot(analysis: Analysis) -> dict[str, Any]:
         "id": analysis.id,
         "network": analysis.network,
         "tx_hash": analysis.tx_hash,
+        "language": analysis.language,
         "phase": analysis.phase.value,
         "phase_elapsed_ms": _ms(now - analysis.phase_started),
         "elapsed_ms": _ms((analysis.finished or now) - analysis.created),

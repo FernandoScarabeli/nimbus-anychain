@@ -12,8 +12,8 @@ from anychain.web.jobs import AnalysisStore
 def client(config: NetworkConfig, http: HttpClient, llm: FakeLLM | None) -> TestClient:
     shared = assistant(config, http, llm)
     # Run jobs inline so every request sees the finished state; the threading is in jobs.py.
-    store = AnalysisStore(lambda _: shared, submit=lambda job: job())
-    return TestClient(create_app({"ethereum": config}, lambda _: shared, "ethereum", store))
+    store = AnalysisStore(lambda *_: shared, submit=lambda job: job())
+    return TestClient(create_app({"ethereum": config}, lambda *_: shared, "ethereum", store))
 
 
 @pytest.mark.parametrize("case", ["f1_slippage"])
@@ -21,10 +21,12 @@ def test_analysis_then_follow_up_question(
     case: str, ethereum: NetworkConfig, http: HttpClient
 ) -> None:
     api = client(ethereum, http, FakeLLM(["It failed on slippage [S1].", "No, retry [S1]."]))
-    started = api.post("/api/analyses", json={"tx_hash": CASES[case], "network": "ethereum"})
+    started = api.post(
+        "/api/analyses", json={"tx_hash": CASES[case], "network": "ethereum", "language": "pt"}
+    )
     assert started.status_code == 202
     analysis = api.get(f"/api/analyses/{started.json()['id']}").json()
-    assert analysis["phase"] == "done"
+    assert analysis["phase"] == "done" and analysis["language"] == "pt"
     assert analysis["report"]["diagnosis"]["category"] == "slippage"
     assert analysis["report"]["answer"]["check"]["citations"] == ["S1"]
     stages = [
@@ -54,7 +56,7 @@ def test_llm_outage_keeps_the_report_and_rejects_questions(
 
 
 def test_input_validation(ethereum: NetworkConfig) -> None:
-    api = TestClient(create_app({"ethereum": ethereum}, lambda _: None, "ethereum"))  # type: ignore[arg-type,return-value]
+    api = TestClient(create_app({"ethereum": ethereum}, lambda *_: None, "ethereum"))  # type: ignore[arg-type,return-value]
     assert (
         api.post("/api/analyses", json={"tx_hash": "0x12", "network": "ethereum"}).status_code
         == 422

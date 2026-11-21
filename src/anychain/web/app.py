@@ -13,7 +13,7 @@ import os
 import threading
 from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
@@ -31,11 +31,14 @@ log = logging.getLogger(__name__)
 
 STATIC_DIR = Path(__file__).parent / "static"
 TX_HASH_PATTERN = r"^\s*0x[0-9a-fA-F]{64}\s*$"
+# Language codes the page offers -> the language name given to the LLM.
+LANGUAGES = {"en": "English", "pt": "Brazilian Portuguese"}
 
 
 class AnalysisRequest(BaseModel):
     tx_hash: Annotated[str, StringConstraints(pattern=TX_HASH_PATTERN)]
     network: str
+    language: Literal["en", "pt"] = "en"
 
 
 class QuestionRequest(BaseModel):
@@ -54,26 +57,30 @@ def discover_networks(config_dir: Path) -> dict[str, NetworkConfig]:
 
 
 class AssistantPool:
-    """One assistant per network, built on first use and shared by every analysis."""
+    """One chain context per network and one assistant per (network, language), built on
+    first use and shared by every analysis."""
 
-    def __init__(self, networks: dict[str, NetworkConfig], llm: LLMClient | None, language: str):
+    def __init__(self, networks: dict[str, NetworkConfig], llm: LLMClient | None):
         self.networks = networks
         self.llm = llm
-        self.language = language
-        self._assistants: dict[str, Assistant] = {}
+        self._contexts: dict[str, ChainContext] = {}
+        self._assistants: dict[tuple[str, str], Assistant] = {}
         self._lock = threading.Lock()
 
-    def __call__(self, network: str) -> Assistant:
+    def __call__(self, network: str, language: str) -> Assistant:
         with self._lock:
-            if network not in self._assistants:
-                context = ChainContext.build(self.networks[network])
-                self._assistants[network] = Assistant(context, self.llm, self.language)
-            return self._assistants[network]
+            if network not in self._contexts:
+                self._contexts[network] = ChainContext.build(self.networks[network])
+            key = (network, language)
+            if key not in self._assistants:
+                name = LANGUAGES.get(language, "English")
+                self._assistants[key] = Assistant(self._contexts[network], self.llm, name)
+            return self._assistants[key]
 
 
 def create_app(
     networks: dict[str, NetworkConfig],
-    assistant_for: Callable[[str], Assistant],
+    assistant_for: Callable[[str, str], Assistant],
     default_network: str | None = None,
     store: AnalysisStore | None = None,
     llm_label: dict[str, str] | None = None,
@@ -103,7 +110,7 @@ def create_app(
     def start_analysis(request: AnalysisRequest) -> dict[str, Any]:
         if request.network not in networks:
             raise HTTPException(404, f"unknown network {request.network!r}")
-        analysis = analyses.start(request.network, request.tx_hash.strip())
+        analysis = analyses.start(request.network, request.tx_hash.strip(), request.language)
         return snapshot(analysis)
 
     @app.get("/api/analyses/{analysis_id}")
@@ -144,6 +151,6 @@ def app_from_env() -> FastAPI:
         log.warning("LLM disabled: %s", exc, extra={"event": "llm_error"})
         llm = None
     default = Path(os.environ.get("ANYCHAIN_NETWORK", "config/ethereum.yaml")).stem
-    pool = AssistantPool(networks, llm, os.environ.get("ANYCHAIN_LANGUAGE", "English"))
+    pool = AssistantPool(networks, llm)
     label = {"provider": llm.provider, "model": llm.model} if llm else None
     return create_app(networks, pool, default_network=default, llm_label=label)

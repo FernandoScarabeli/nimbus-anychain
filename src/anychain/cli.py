@@ -2,6 +2,7 @@
 
 anychain explain <tx-hash> [--network config/x.yaml] [--question "..."] [--no-llm]
 anychain chat <tx-hash>       # interactive follow-up questions about one transaction
+anychain serve [--port 8000]  # local API and web page
 """
 
 from __future__ import annotations
@@ -28,6 +29,8 @@ def main(argv: list[str] | None = None) -> int:
     load_dotenv()
     args = _parser().parse_args(argv)
     setup_logging(verbose=args.verbose)
+    if args.command == "serve":
+        return _serve(args.host, args.port)
     try:
         conversation = _analyze(args)
     except (ConfigError, AnychainError, ValueError) as exc:
@@ -67,7 +70,26 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--trace", action="store_true", help="print every step taken")
         command.add_argument("--json", action="store_true", help="print the full report as JSON")
         command.add_argument("-v", "--verbose", action="store_true", help="log to stderr")
+    serve = commands.add_parser("serve", help="run the local API and web page")
+    serve.add_argument("--host", default="127.0.0.1")
+    serve.add_argument("--port", type=int, default=8000)
+    serve.add_argument("-v", "--verbose", action="store_true", help="log to stderr")
     return parser
+
+
+def _serve(host: str, port: int) -> int:
+    import uvicorn
+
+    from anychain.web.app import app_from_env
+
+    try:
+        app = app_from_env()
+    except ConfigError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    print(f"AnyChain running at http://{host}:{port}")
+    uvicorn.run(app, host=host, port=port, log_level="warning")
+    return 0
 
 
 def _analyze(args: argparse.Namespace) -> Conversation:

@@ -1,0 +1,176 @@
+"""Structured, verifiable facts about one transaction.
+
+This is the contract between the deterministic data layer and the AI layer: the LLM receives
+exactly this (serialized) and nothing else about the chain. Every fact points to the sources it
+came from, and everything that could not be established is listed as a gap.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from decimal import Decimal
+from enum import StrEnum
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from anychain.abi.decoder import AbiOrigin, DecodedRevert
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+
+class SourceKind(StrEnum):
+    EXPLORER = "explorer"
+    RPC = "rpc"
+    ABI = "abi"
+    REPOSITORY = "repository"
+
+
+class Source(_Model):
+    id: str  # "S1", "S2", ... referenced by facts and by the LLM's citations
+    kind: SourceKind
+    title: str
+    url: str
+
+
+class Gap(_Model):
+    """Something the assistant could not establish, and what would be needed to do it."""
+
+    topic: str
+    detail: str
+
+
+class Amount(_Model):
+    raw: int
+    decimals: int | None
+    symbol: str | None
+    formatted: str
+
+
+class Party(_Model):
+    address: str
+    label: str | None = None
+    is_contract: bool | None = None
+    verified: bool | None = None
+    implementation: str | None = None
+    implementation_label: str | None = None
+    third_party_tags: list[str] = Field(default_factory=list)
+    flagged_as_scam: bool = False
+    note: str | None = None
+
+
+class TxKind(StrEnum):
+    NATIVE_TRANSFER = "native_transfer"
+    CONTRACT_CALL = "contract_call"
+    CONTRACT_CREATION = "contract_creation"
+
+
+class CallFacts(_Model):
+    contract: str
+    function: str | None = None
+    signature: str | None = None
+    selector: str | None = None
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    decoded_with: AbiOrigin | None = None
+    sources: list[str] = Field(default_factory=list)
+
+
+class Transfer(_Model):
+    standard: str  # "native", "ERC-20", "ERC-721", "ERC-1155"
+    token: str | None = None  # contract address; None for the native currency
+    token_label: str | None = None
+    sender: str
+    recipient: str
+    amount: Amount | None = None
+    token_id: int | None = None
+    via: str  # "transaction value", "internal call", "event log #N"
+    sources: list[str] = Field(default_factory=list)
+
+
+class EventFacts(_Model):
+    log_index: int
+    contract: str
+    contract_label: str | None = None
+    name: str | None = None
+    signature: str | None = None
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    indexed: list[str] = Field(default_factory=list)
+    decoded_with: AbiOrigin | None = None
+    raw_topics: list[str] = Field(default_factory=list)
+    sources: list[str] = Field(default_factory=list)
+
+
+class InternalCallFacts(_Model):
+    type: str
+    sender: str
+    to: str | None
+    value: int
+    success: bool
+    error: str | None = None
+
+
+class FailureFacts(_Model):
+    explorer_result: str | None = None
+    revert: DecodedRevert | None = None
+    revert_source: str | None = None  # how the revert payload was obtained
+    out_of_gas: bool = False
+    failed_internal_calls: list[InternalCallFacts] = Field(default_factory=list)
+    sources: list[str] = Field(default_factory=list)
+
+
+class TransactionFacts(_Model):
+    network: str
+    chain_id: int
+    hash: str
+    status: str
+    kind: TxKind
+    block_number: int | None
+    timestamp: datetime | None
+    sender: Party
+    target: Party | None
+    created_contract: str | None = None
+    value: Amount
+    fee: Amount | None
+    gas_used: int | None
+    gas_limit: int | None
+    gas_price_gwei: str | None
+    nonce: int | None
+    call: CallFacts | None = None
+    transfers: list[Transfer] = Field(default_factory=list)
+    events: list[EventFacts] = Field(default_factory=list)
+    internal_call_count: int | None = None
+    failure: FailureFacts | None = None
+    gaps: list[Gap] = Field(default_factory=list)
+    sources: list[Source] = Field(default_factory=list)
+
+    def source(self, source_id: str) -> Source | None:
+        return next((source for source in self.sources if source.id == source_id), None)
+
+
+def format_amount(raw: int, decimals: int | None, symbol: str | None) -> Amount:
+    if decimals is None:
+        text = f"{raw} base units" + (f" of {symbol}" if symbol else "")
+    else:
+        value = Decimal(raw).scaleb(-decimals)
+        text = f"{value:,f}".rstrip("0").rstrip(".") if "." in f"{value:f}" else f"{value:,f}"
+        text = f"{text} {symbol}" if symbol else text
+    return Amount(raw=raw, decimals=decimals, symbol=symbol, formatted=text)
+
+
+class SourceRegistry:
+    """Assigns stable ids (S1, S2, ...) to sources, deduplicated by URL."""
+
+    def __init__(self) -> None:
+        self._sources: dict[str, Source] = {}
+
+    def add(self, kind: SourceKind, title: str, url: str) -> str:
+        if url not in self._sources:
+            self._sources[url] = Source(
+                id=f"S{len(self._sources) + 1}", kind=kind, title=title, url=url
+            )
+        return self._sources[url].id
+
+    def all(self) -> list[Source]:
+        return list(self._sources.values())

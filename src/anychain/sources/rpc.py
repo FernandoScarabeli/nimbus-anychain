@@ -46,11 +46,20 @@ class RpcClient:
             timestamp = datetime.fromtimestamp(int(block["timestamp"], 16), tz=UTC)
         return _parse_transaction(tx, receipt, timestamp), _parse_logs(receipt)
 
-    def call(self, to: str, data: str, block: str = "latest", sender: str | None = None) -> str:
+    def call(
+        self,
+        to: str,
+        data: str,
+        block: str = "latest",
+        sender: str | None = None,
+        value: int = 0,
+    ) -> str:
         """eth_call: execute a read-only call. Raises RpcError (with revert data) on revert."""
         params: dict[str, Any] = {"to": to, "data": data}
         if sender:
             params["from"] = sender
+        if value:
+            params["value"] = hex(value)
         result = self._call("eth_call", [params, block])
         return str(result).lower()
 

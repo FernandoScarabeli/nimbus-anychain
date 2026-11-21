@@ -28,6 +28,12 @@ const CATEGORY_LABELS = {
   unknown: "Unknown",
 };
 
+const CONFIDENCE_HINTS = {
+  high: "The revert reason names the problem explicitly.",
+  medium: "Inferred from the name of the custom error.",
+  low: "The error was not recognized; the category is a best guess.",
+};
+
 const $ = (selector, root = document) => root.querySelector(selector);
 const els = {
   main: $("#main"),
@@ -415,7 +421,7 @@ function progress(analysis) {
   return `
     <ol class="progress">${rows.join("")}</ol>
     <div class="bar" role="progressbar" aria-label="Working"></div>
-    ${local ? '<p class="progress-note">The facts on the right are already final. A local model usually needs 1 to 2 minutes to write the explanation.</p>' : ""}`;
+    ${local ? '<p class="progress-note">The diagnosis and facts on the right are already final. A local model usually needs 1 to 2 minutes to write the explanation.</p>' : ""}`;
 }
 
 function explanation(analysis, sources) {
@@ -435,7 +441,7 @@ function answerBlock(answer, sources) {
   const meta = [
     `${esc(answer.provider)}/${esc(answer.model)}`,
     answer.duration_ms ? duration(answer.duration_ms) : null,
-    answer.check?.citations?.length ? `${answer.check.citations.length} sources cited` : null,
+    answer.check?.citations?.length ? `Cites sources ${answer.check.citations.map((id) => id.slice(1)).join(", ")}` : null,
   ].filter(Boolean);
   return `
     <div class="answer">${markdown(answer.text, sources)}</div>
@@ -511,7 +517,7 @@ function diagnosisCard(report) {
   return `
     <section class="section card ${report.facts.status === "failed" ? "is-failed" : ""}">
       <h2 class="section-title">Diagnosis</h2>
-      <p class="diag-meta">${esc(CATEGORY_LABELS[d.category] || d.category)} · ${esc(d.confidence)} confidence</p>
+      <p class="diag-meta">${esc(CATEGORY_LABELS[d.category] || d.category)} · <span title="${esc(CONFIDENCE_HINTS[d.confidence] || "")}">${esc(d.confidence)} confidence</span></p>
       ${reason ? `<div class="diag-label">Revert reason</div><p class="diag-meta"><code>${esc(reason)}</code></p>` : ""}
       ${site ? codeBlock(site) : ""}
       ${list("Likely causes", d.likely_causes)}
@@ -523,12 +529,15 @@ function diagnosisCard(report) {
 
 function codeBlock(snippet) {
   const hit = Number((snippet.url.match(/#L(\d+)/) || [])[1]);
-  const lines = snippet.code.split("\n");
-  const body = lines
-    .map((line, i) => {
-      const n = snippet.start_line + i;
-      return `<span class="ln ${n === hit ? "is-hit" : ""}" data-n="${n}">${esc(line) || " "}</span>`;
-    })
+  // Only the failing line and its immediate code neighbours; comments around it add noise.
+  const picked = snippet.code
+    .split("\n")
+    .map((line, i) => [snippet.start_line + i, line])
+    .filter(([n, line]) => !hit || n === hit || (Math.abs(n - hit) <= 1 && !/^\s*(\/\/|\*|\/\*)/.test(line)));
+  const indent = Math.min(...picked.filter(([, l]) => l.trim()).map(([, l]) => l.match(/^\s*/)[0].length));
+  const body = picked
+    .map(([n, line]) => [n, line.slice(Number.isFinite(indent) ? indent : 0)])
+    .map(([n, line]) => `<span class="ln ${n === hit ? "is-hit" : ""}" data-n="${n}">${esc(line) || " "}</span>`)
     .join("");
   const file = snippet.path.split("/").pop();
   return `

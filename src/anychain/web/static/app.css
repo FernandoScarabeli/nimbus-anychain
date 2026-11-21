@@ -291,9 +291,12 @@ code, .mono { font-family: var(--mono); font-size: 0.86em; }
   margin: 8px 0 16px; background: #0b0b0b; border-radius: var(--radius-sm);
   font: 400 12px/1.6 var(--mono); overflow-x: auto; padding: 10px 0;
 }
-.codeblock .ln { display: block; padding: 0 12px; white-space: pre; color: var(--text-2); }
+.codeblock .ln {
+  display: block; padding: 0 12px 0 calc(4ch + 24px); text-indent: calc(-4ch - 12px);
+  white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-2);
+}
 .codeblock .ln::before {
-  content: attr(data-n); display: inline-block; width: 4ch; margin-right: 12px;
+  content: attr(data-n); display: inline-block; width: 4ch; margin-right: 12px; text-indent: 0;
   color: #555; text-align: right;
 }
 .codeblock .ln.is-hit { background: var(--fail-bg); color: var(--text); }

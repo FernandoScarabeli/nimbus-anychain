@@ -1,0 +1,19 @@
+# OP Mainnet (Optimism), an L2 with its own Blockscout explorer.
+name: OP Mainnet
+chain_id: 10
+native_currency:
+  symbol: ETH
+  decimals: 18
+
+explorer:
+  url: https://explorer.optimism.io
+
+rpc:
+  url: ${OPTIMISM_RPC_URL:-https://mainnet.optimism.io}
+
+abi_strategy: [explorer, repository]
+
+repositories:
+  - url: https://github.com/across-protocol/contracts
+    ref: 08df779bcedc4a7b867494cb3e6e50ba5c57995c
+    paths: [contracts]

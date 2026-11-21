@@ -1,0 +1,19 @@
+# Ethereum Sepolia testnet. Same code, different file: the portability check.
+name: Ethereum Sepolia
+chain_id: 11155111
+native_currency:
+  symbol: ETH
+  decimals: 18
+
+explorer:
+  url: https://eth-sepolia.blockscout.com
+
+rpc:
+  url: ${SEPOLIA_RPC_URL:-https://ethereum-sepolia-rpc.publicnode.com}
+
+abi_strategy: [explorer, repository]
+
+repositories:
+  - url: https://github.com/Uniswap/v2-periphery
+    ref: ed24991304291297c3b4a52818d02f46a17aa9a2
+    paths: [contracts]

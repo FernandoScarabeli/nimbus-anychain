@@ -1,0 +1,35 @@
+# Ethereum mainnet, using the public Blockscout instance and a public RPC node.
+name: Ethereum Mainnet
+chain_id: 1
+native_currency:
+  symbol: ETH
+  decimals: 18
+
+explorer:
+  url: https://eth.blockscout.com
+
+rpc:
+  # Override with a private endpoint (Alchemy, Infura, own node) through the environment.
+  url: ${ETHEREUM_RPC_URL:-https://ethereum-rpc.publicnode.com}
+
+# Where contract ABIs come from, in order. Anything not found degrades to raw data.
+abi_strategy: [explorer, repository]
+
+# Source repositories used to ground explanations. Refs are pinned commits so that
+# every citation points to the exact code that was read.
+repositories:
+  - url: https://github.com/Uniswap/v2-periphery
+    ref: ed24991304291297c3b4a52818d02f46a17aa9a2
+    paths: [contracts]
+    contracts:
+      "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D": contracts/UniswapV2Router02.sol
+  - url: https://github.com/Uniswap/v2-core
+    ref: 6a9e7c97860676e0992f22a49665760444c1cdf5
+    paths: [contracts]
+  - url: https://github.com/across-protocol/contracts
+    ref: 08df779bcedc4a7b867494cb3e6e50ba5c57995c
+    paths: [contracts]
+
+http:
+  timeout_seconds: 15
+  max_retries: 3

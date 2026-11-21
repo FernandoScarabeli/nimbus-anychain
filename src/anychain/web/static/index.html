@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AnyChain</title>
+  <meta name="color-scheme" content="dark">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="wordmark" href="/" aria-label="AnyChain home">
+      <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg>
+      anychain
+    </a>
+    <span class="model" id="model" hidden></span>
+  </header>
+
+  <main id="main" class="main is-empty">
+    <section class="search" aria-label="Analyze a transaction">
+      <h1 class="search-title">Explain any EVM transaction.</h1>
+      <form id="form" class="search-form" novalidate>
+        <label class="visually-hidden" for="hash">Transaction hash</label>
+        <input id="hash" name="hash" class="hash-input" type="text" autocomplete="off" spellcheck="false"
+               placeholder="Transaction hash, 0x…" aria-describedby="form-error">
+        <label class="visually-hidden" for="network">Network</label>
+        <div class="select-wrap">
+          <select id="network" name="network" class="network-select"></select>
+          <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
+        </div>
+        <button id="submit" class="btn btn-primary" type="submit">Analyze</button>
+      </form>
+      <p id="form-error" class="form-error" role="alert"></p>
+    </section>
+
+    <section id="result" class="result" hidden aria-live="polite"></section>
+  </main>
+
+  <script src="/static/app.js" type="module"></script>
+</body>
+</html>

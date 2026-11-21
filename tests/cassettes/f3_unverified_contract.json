@@ -1,4 +1,115 @@
 {
+ "GET https://eth.blockscout.com/api/v2/smart-contracts/0x4313c378cc91ea583c91387b9216e2c03096b27f": {
+  "status": 200,
+  "body": {
+   "is_partially_verified": false,
+   "is_changed_bytecode": false,
+   "abi": [
+    {
+     "inputs": [
+      {
+       "internalType": "address",
+       "name": "_logic",
+       "type": "address"
+      },
+      {
+       "internalType": "address",
+       "name": "admin_",
+       "type": "address"
+      },
+      {
+       "internalType": "bytes",
+       "name": "_data",
+       "type": "bytes"
+      }
+     ],
+     "stateMutability": "payable",
+     "type": "constructor"
+    },
+    {
+     "anonymous": false,
+     "inputs": [
+      {
+       "indexed": false,
+       "internalType": "address",
+       "name": "previousAdmin",
+       "type": "address"
+      },
+      {
+       "indexed": false,
+       "internalType": "address",
+       "name": "newAdmin",
+       "type": "address"
+      }
+     ],
+     "name": "AdminChanged",
+     "type": "event"
+    },
+    {
+     "anonymous": false,
+     "inputs": [
+      {
+       "indexed": true,
+       "internalType": "address",
+       "name": "beacon",
+       "type": "address"
+      }
+     ],
+     "name": "BeaconUpgraded",
+     "type": "event"
+    },
+    {
+     "anonymous": false,
+     "inputs": [
+      {
+       "indexed": true,
+       "internalType": "address",
+       "name": "implementation",
+       "type": "address"
+      }
+     ],
+     "name": "Upgraded",
+     "type": "event"
+    },
+    {
+     "stateMutability": "payable",
+     "type": "fallback"
+    },
+    {
+     "stateMutability": "payable",
+     "type": "receive"
+    }
+   ],
+   "conflicting_implementations": null,
+   "certified": false,
+   "is_verified_via_sourcify": true,
+   "can_be_visualized_via_sol2uml": true,
+   "evm_version": "london",
+   "language": "solidity",
+   "is_verified_via_eth_bytecode_db": true,
+   "is_fully_verified": true,
+   "license_type": "none",
+   "is_blueprint": false,
+   "name": "TransparentUpgradeableProxy",
+   "proxy_type": "eip1967",
+   "implementations": [
+    {
+     "address_hash": "0xF24C4f65041832a4357C5d77c027ff915096CE70",
+     "name": null
+    }
+   ],
+   "verified_at": "2023-12-14T00:37:43.476323Z",
+   "is_verified_via_verifier_alliance": false,
+   "compiler_version": "0.8.9+commit.e5eed63a",
+   "sourcify_repo_url": "https://repo.sourcify.dev/1/0x4313C378Cc91eA583C91387B9216e2c03096b27f",
+   "optimization_runs": 200,
+   "is_verified": true,
+   "verified_twin_address_hash": null,
+   "optimization_enabled": true,
+   "creation_status": "success",
+   "file_path": "@openzeppelin/contracts/proxy/transparent/TransparentUpgradeableProxy.sol"
+  }
+ },
  "GET https://eth.blockscout.com/api/v2/smart-contracts/0xf24c4f65041832a4357c5d77c027ff915096ce70": {
   "status": 200,
   "body": {
@@ -133,7 +244,7 @@
    "transaction_tag": null,
    "max_priority_fee_per_gas": "607890977",
    "position": 33,
-   "confirmations": 71071,
+   "confirmations": 71099,
    "token_transfers_overflow": false,
    "type": 2,
    "transaction_burnt_fee": "4156546565815",

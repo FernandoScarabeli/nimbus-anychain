@@ -3297,7 +3297,7 @@
   "body": {
    "has_error_in_internal_transactions": true,
    "block_number": 26395141,
-   "exchange_rate": "1682.78",
+   "exchange_rate": "1683.33",
    "transaction_types": [
     "contract_call"
    ],
@@ -3441,7 +3441,7 @@
    "transaction_tag": null,
    "max_priority_fee_per_gas": "10000",
    "position": 185,
-   "confirmations": 71070,
+   "confirmations": 71097,
    "token_transfers_overflow": false,
    "type": 2,
    "transaction_burnt_fee": "3416995933320",

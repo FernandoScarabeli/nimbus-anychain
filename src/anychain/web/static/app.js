@@ -1,61 +1,49 @@
+import { STRINGS, translate } from "./i18n.js";
+
 const POLL_MS = 800;
 const HASH_RE = /^0x[0-9a-fA-F]{64}$/;
-const STAGES = [
-  ["facts", "Read the transaction"],
-  ["diagnosis", "Diagnose the outcome"],
-  ["grounding", "Find the contract source code"],
-  ["explanation", "Write the explanation"],
-];
-const CATEGORY_LABELS = {
-  out_of_gas: "Out of gas",
-  slippage: "Slippage protection",
-  insufficient_liquidity: "Insufficient liquidity",
-  insufficient_balance: "Insufficient balance",
-  insufficient_allowance: "Insufficient allowance",
-  token_transfer_failed: "Token transfer failed",
-  permission: "Permission denied",
-  invalid_signature: "Invalid signature",
-  deadline_expired: "Deadline expired",
-  paused: "Contract paused",
-  already_processed: "Already processed",
-  wrong_native_value: "Wrong ETH value",
-  invalid_input: "Invalid input",
-  arithmetic_error: "Arithmetic error",
-  assertion_failed: "Assertion failed",
-  unrecognized_reason: "Unrecognized reason",
-  unknown_custom_error: "Unknown custom error",
-  no_revert_reason: "No revert reason",
-  unknown: "Unknown",
-};
-
-const CONFIDENCE_HINTS = {
-  high: "The revert reason names the problem explicitly.",
-  medium: "Inferred from the name of the custom error.",
-  low: "The error was not recognized; the category is a best guess.",
-};
+const STAGES = ["facts", "diagnosis", "grounding", "explanation"];
+const HISTORY_KEY = "anychain.history";
+const LANG_KEY = "anychain.lang";
+const EASE_OUT = "cubic-bezier(0.23, 1, 0.32, 1)";
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 const $ = (selector, root = document) => root.querySelector(selector);
+const byId = (id) => document.getElementById(id);
+
 const els = {
-  main: $("#main"),
-  form: $("#form"),
-  hash: $("#hash"),
-  network: $("#network"),
-  submit: $("#submit"),
-  error: $("#form-error"),
-  result: $("#result"),
-  model: $("#model"),
+  topbar: byId("topbar"),
+  main: byId("main"),
+  form: byId("form"),
+  hash: byId("hash"),
+  network: byId("network"),
+  submit: byId("submit"),
+  error: byId("form-error"),
+  result: byId("result"),
+  model: byId("model"),
+  navNew: byId("nav-new"),
+  historyBtn: byId("history-btn"),
+  history: byId("history"),
+  lang: $(".lang"),
 };
 
 const state = {
+  lang: "en",
   networks: new Map(),
   llm: null,
   analysis: null,
   timer: null,
   starts: new Map(), // timer key -> client timestamp when that step started
-  rendered: new Map(), // region -> last HTML, to avoid re-rendering unchanged parts
+  quiet: false, // re-render without entrance motion (language switch)
 };
 
-/* ---------- helpers ---------- */
+const t = (key, ...args) => {
+  const value = STRINGS[state.lang][key] ?? STRINGS.en[key];
+  return typeof value === "function" ? value(...args) : value;
+};
+const tr = (text) => translate(text, state.lang);
+
+/* ---------- small helpers ---------- */
 
 const esc = (value) =>
   String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -67,12 +55,20 @@ function duration(ms) {
   if (ms < 1000) return `${Math.round(ms)} ms`;
   const s = ms / 1000;
   if (s < 60) return `${s.toFixed(1)} s`;
-  return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+  return clock(ms);
 }
 
 function clock(ms) {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+function since(timestamp) {
+  const minutes = Math.round((Date.now() - timestamp) / 60000);
+  const format = new Intl.RelativeTimeFormat(state.lang, { numeric: "auto" });
+  if (minutes < 60) return format.format(-minutes, "minute");
+  if (minutes < 60 * 24) return format.format(-Math.round(minutes / 60), "hour");
+  return format.format(-Math.round(minutes / 1440), "day");
 }
 
 function explorer() {
@@ -81,7 +77,9 @@ function explorer() {
 
 function addressLink(address, label) {
   if (!address) return "—";
-  const text = label ? `${esc(label)} <span class="addr">${esc(short(address))}</span>` : `<span class="addr">${esc(short(address))}</span>`;
+  const text = label
+    ? `${esc(label)} <span class="addr">${esc(short(address))}</span>`
+    : `<span class="addr">${esc(short(address))}</span>`;
   const base = explorer();
   return base
     ? `<a href="${esc(base)}/address/${esc(address)}" target="_blank" rel="noopener" title="${esc(address)}">${text}</a>`
@@ -91,6 +89,62 @@ function addressLink(address, label) {
 const ICON_COPY = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8.5" height="8.5" rx="2"/><path d="M3 10.5V4a1.5 1.5 0 011.5-1.5H10"/></svg>';
 const ICON_CHECK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg>';
 
+/* ---------- motion ---------- */
+
+// Content that arrives (facts, answers) fades up in a short stagger instead of popping in.
+function reveal(nodes, { delay = 0, step = 45, max = 10, distance = 8 } = {}) {
+  if (state.quiet) return;
+  let index = 0;
+  for (const node of nodes) {
+    if (!(node instanceof HTMLElement) || node.hidden) continue;
+    const frames = reduceMotion.matches
+      ? [{ opacity: 0 }, { opacity: 1 }]
+      : [
+          { opacity: 0, transform: `translateY(${distance}px)`, filter: "blur(2px)" },
+          { opacity: 1, transform: "none", filter: "blur(0)" },
+        ];
+    node.animate(frames, {
+      duration: reduceMotion.matches ? 200 : 340,
+      delay: delay + Math.min(index, max) * step,
+      easing: EASE_OUT,
+      fill: "backwards",
+    });
+    index += 1;
+  }
+}
+
+function fadeOut(el) {
+  if (state.quiet || reduceMotion.matches || !el.childElementCount) return Promise.resolve();
+  return el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: "ease-out", fill: "forwards" })
+    .finished.then((anim) => anim.cancel())
+    .catch(() => {});
+}
+
+function viewTransition(update) {
+  if (!document.startViewTransition || reduceMotion.matches) {
+    update();
+    return Promise.resolve();
+  }
+  return document.startViewTransition(update).finished.catch(() => {});
+}
+
+// Replace a region's content. A change of kind (skeleton -> data, progress -> answer) animates.
+async function put(id, kind, html, revealTargets = (el) => el.children) {
+  const el = byId(id);
+  if (!el) return;
+  if (el.dataset.kind === kind && el.dataset.html === html) return;
+  const changedKind = el.dataset.kind !== kind;
+  el.dataset.kind = kind;
+  el.dataset.html = html;
+  if (changedKind && el.dataset.animated) await fadeOut(el);
+  if (el.dataset.html !== html) return; // a newer update arrived while fading
+  el.innerHTML = html;
+  if (changedKind) {
+    el.dataset.animated = "1";
+    reveal(revealTargets(el));
+  }
+}
+
 /* ---------- markdown (the LLM answer) ---------- */
 
 function inline(text, sources) {
@@ -99,8 +153,8 @@ function inline(text, sources) {
   html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
   html = html.replace(/\[(S\d+)\]/g, (match, id) => {
     const source = sources.get(id);
-    if (!source) return `<span class="cite" title="Unknown source">${esc(id.slice(1))}</span>`;
-    return `<a class="cite" data-sid="${id}" href="${esc(source.url)}" target="_blank" rel="noopener" title="${esc(source.title)}">${esc(id.slice(1))}</a>`;
+    if (!source) return `<span class="cite" title="${esc(t("unknownSource"))}">${esc(id.slice(1))}</span>`;
+    return `<a class="cite" data-sid="${id}" href="${esc(source.url)}" target="_blank" rel="noopener" title="${esc(tr(source.title))}">${esc(id.slice(1))}</a>`;
   });
   return html;
 }
@@ -120,7 +174,7 @@ function markdown(text, sources) {
   for (const raw of text.split("\n")) {
     const line = raw.trim();
     const bullet = line.match(/^([-*•]|\d+[.)])\s+(.*)$/);
-    const hash = line.match(/^#{1,4}\s+(.*)$/);
+    const heading = line.match(/^#{1,4}\s+(.*)$/);
     const boldHead = line.match(/^\*\*([^*]{1,48})\*\*:?\s*(.*)$/);
     if (!line) {
       flushParagraph();
@@ -131,10 +185,10 @@ function markdown(text, sources) {
       if (list && list.tag !== tag) flushList();
       list ??= { tag, items: [] };
       list.items.push(bullet[2]);
-    } else if (hash || (boldHead && !paragraph.length)) {
+    } else if (heading || (boldHead && !paragraph.length)) {
       flushParagraph();
       flushList();
-      const title = (hash ? hash[1] : boldHead[1]).replace(/\*\*/g, "").replace(/:$/, "");
+      const title = (heading ? heading[1] : boldHead[1]).replace(/\*\*/g, "").replace(/:$/, "");
       out.push(`<h3>${inline(title, sources)}</h3>`);
       if (boldHead && boldHead[2]) paragraph.push(boldHead[2]);
     } else {
@@ -150,14 +204,13 @@ function markdown(text, sources) {
 /* ---------- API ---------- */
 
 async function api(path, options = {}) {
-  const response = await fetch(path, {
-    headers: { "Content-Type": "application/json" },
-    ...options,
-  });
+  const response = await fetch(path, { headers: { "Content-Type": "application/json" }, ...options });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
     const detail = Array.isArray(body.detail) ? body.detail.map((d) => d.msg).join("; ") : body.detail;
-    throw new Error(detail || `Request failed (${response.status})`);
+    const error = new Error(detail || `Request failed (${response.status})`);
+    error.status = response.status;
+    throw error;
   }
   return body;
 }
@@ -166,59 +219,116 @@ async function loadNetworks() {
   const data = await api("/api/networks");
   state.llm = data.llm;
   for (const network of data.networks) state.networks.set(network.id, network);
-  els.network.innerHTML = data.networks
-    .map((n) => `<option value="${esc(n.id)}">${esc(n.name)}</option>`)
-    .join("");
+  els.network.innerHTML = data.networks.map((n) => `<option value="${esc(n.id)}">${esc(n.name)}</option>`).join("");
   if (data.default) els.network.value = data.default;
-  els.model.hidden = false;
-  if (data.llm) {
-    els.model.textContent = data.llm.model;
-    els.model.title = `Explanations by ${data.llm.provider}/${data.llm.model}`;
-  } else {
-    els.model.textContent = "No language model";
-    els.model.classList.add("is-off");
-  }
+  renderModel();
 }
+
+function renderModel() {
+  els.model.hidden = false;
+  els.model.classList.toggle("is-off", !state.llm);
+  els.model.textContent = state.llm ? state.llm.model : t("noModel");
+  els.model.title = state.llm ? t("modelTitle", state.llm.provider, state.llm.model) : "";
+}
+
+/* ---------- flow ---------- */
 
 async function start(hash, network) {
   els.error.textContent = "";
   if (!HASH_RE.test(hash)) {
-    els.error.textContent = "That is not a transaction hash. It should be 0x followed by 64 hex characters.";
+    els.error.textContent = t("badHash");
     els.hash.focus();
     return;
   }
+  closeHistory();
+  els.hash.value = hash;
+  els.network.value = network;
   els.submit.disabled = true;
+  els.submit.classList.add("is-loading");
+  stopPolling();
+  state.analysis = { id: null, network, tx_hash: hash, phase: "analyzing", questions: [], trace: [] };
+  const mount = () => {
+    els.main.classList.remove("is-empty");
+    els.navNew.hidden = false;
+    mountResult();
+    render(state.analysis);
+  };
+  if (els.main.classList.contains("is-empty")) {
+    await viewTransition(mount);
+  } else {
+    await fadeOut(els.result);
+    mount();
+    reveal([byId("r-head"), $(".report", els.result)]);
+  }
+  window.scrollTo({ top: 0, behavior: reduceMotion.matches ? "auto" : "smooth" });
   try {
     const analysis = await api("/api/analyses", {
       method: "POST",
-      body: JSON.stringify({ tx_hash: hash, network }),
+      body: JSON.stringify({ tx_hash: hash, network, language: state.lang }),
     });
-    const url = new URL(location.href);
-    url.searchParams.set("tx", hash);
-    url.searchParams.set("network", network);
-    history.replaceState(null, "", url);
-    state.starts.clear();
-    state.rendered.clear();
-    els.result.innerHTML = "";
+    setUrl(hash, network);
     show(analysis);
   } catch (error) {
-    els.error.textContent = error.message;
+    show({ ...state.analysis, phase: "failed", error: error.message });
   } finally {
     els.submit.disabled = false;
+    els.submit.classList.remove("is-loading");
   }
+}
+
+async function reopen(entry) {
+  closeHistory();
+  try {
+    const analysis = await api(`/api/analyses/${entry.id}`);
+    els.hash.value = analysis.tx_hash;
+    els.network.value = analysis.network;
+    const mount = () => {
+      els.main.classList.remove("is-empty");
+      els.navNew.hidden = false;
+      mountResult();
+    };
+    if (els.main.classList.contains("is-empty")) await viewTransition(mount);
+    else {
+      await fadeOut(els.result);
+      mount();
+    }
+    setUrl(analysis.tx_hash, analysis.network);
+    show(analysis);
+  } catch (error) {
+    if (error.status === 404) start(entry.tx, entry.network);
+  }
+}
+
+function goHome() {
+  closeHistory();
+  stopPolling();
+  state.analysis = null;
+  history.replaceState(null, "", "/");
+  viewTransition(() => {
+    els.result.hidden = true;
+    els.result.innerHTML = "";
+    els.main.classList.add("is-empty");
+    els.navNew.hidden = true;
+    els.hash.value = "";
+    els.error.textContent = "";
+  }).then(() => els.hash.focus());
+}
+
+function setUrl(hash, network) {
+  const url = new URL(location.href);
+  url.searchParams.set("tx", hash);
+  url.searchParams.set("network", network);
+  history.replaceState(null, "", url);
 }
 
 async function ask(question) {
   const analysis = state.analysis;
-  if (!analysis || !question.trim()) return;
+  if (!analysis?.id || !question.trim()) return;
+  byId("ask-note").textContent = "";
   try {
-    show(await api(`/api/analyses/${analysis.id}/questions`, {
-      method: "POST",
-      body: JSON.stringify({ question }),
-    }));
+    show(await api(`/api/analyses/${analysis.id}/questions`, { method: "POST", body: JSON.stringify({ question }) }));
   } catch (error) {
-    const note = $("#ask-note");
-    if (note) note.textContent = error.message;
+    byId("ask-note").textContent = error.message;
   }
 }
 
@@ -229,18 +339,22 @@ function isBusy(analysis) {
   );
 }
 
+function stopPolling() {
+  clearTimeout(state.timer);
+  state.timer = null;
+}
+
 function show(analysis) {
   state.analysis = analysis;
-  els.main.classList.remove("is-empty");
-  els.result.hidden = false;
   render(analysis);
-  clearTimeout(state.timer);
-  if (isBusy(analysis)) state.timer = setTimeout(poll, POLL_MS);
+  remember(analysis);
+  stopPolling();
+  if (analysis.id && isBusy(analysis)) state.timer = setTimeout(poll, POLL_MS);
 }
 
 async function poll() {
   const current = state.analysis;
-  if (!current) return;
+  if (!current?.id) return;
   try {
     const next = await api(`/api/analyses/${current.id}`);
     if (state.analysis?.id === next.id) show(next);
@@ -249,97 +363,86 @@ async function poll() {
   }
 }
 
-/* ---------- rendering ---------- */
+/* ---------- result skeleton ---------- */
 
-function region(name, html, enter = false) {
-  const el = document.getElementById(`r-${name}`);
-  if (!el || state.rendered.get(name) === html) return;
-  const first = !state.rendered.has(name) || state.rendered.get(name) === "";
-  state.rendered.set(name, html);
-  el.innerHTML = html;
-  if (enter && first && html) {
-    el.classList.remove("enter");
-    void el.offsetWidth;
-    el.classList.add("enter");
-  }
+function mountResult() {
+  els.result.hidden = false;
+  els.result.innerHTML = `
+    <div id="r-head"></div>
+    <div id="r-failure"></div>
+    <div class="report">
+      <div class="col-main">
+        <section class="diag" id="r-diag" hidden></section>
+        <section aria-labelledby="explanation-title">
+          <h2 class="section-title" id="explanation-title" data-i18n="explanation">${esc(t("explanation"))}</h2>
+          <div id="r-explanation"></div>
+        </section>
+        <section class="chat" id="chat" hidden>
+          <div id="r-thread"></div>
+          <div id="r-suggest"></div>
+          <form class="ask" id="ask-form">
+            <label class="visually-hidden" for="ask-input" data-i18n="askLabel">${esc(t("askLabel"))}</label>
+            <input id="ask-input" type="text" autocomplete="off" maxlength="2000" data-i18n-placeholder="askLabel" placeholder="${esc(t("askLabel"))}">
+            <button class="btn btn-primary" type="submit"><span data-i18n="ask">${esc(t("ask"))}</span></button>
+          </form>
+          <p class="ask-note" id="ask-note" role="alert"></p>
+        </section>
+      </div>
+      <aside class="aside" id="r-side" aria-label="${esc(t("details"))}"></aside>
+    </div>
+    <details class="trace">
+      <summary id="r-trace-summary"></summary>
+      <div class="trace-body" id="r-trace"></div>
+    </details>`;
+  byId("ask-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const input = byId("ask-input");
+    const question = input.value.trim();
+    if (!question) return;
+    input.value = "";
+    ask(question);
+  });
 }
 
+/* ---------- rendering ---------- */
+
 function render(analysis) {
-  if (!$("#r-head")) {
-    els.result.innerHTML = `
-      <div id="r-head"></div>
-      <div class="report">
-        <div class="col-main">
-          <section class="section" aria-labelledby="explanation-title">
-            <h2 class="section-title" id="explanation-title">Explanation</h2>
-            <div id="r-explanation"></div>
-          </section>
-          <section class="chat" id="chat" aria-label="Questions about this transaction" hidden>
-            <div id="r-thread"></div>
-            <div id="r-suggest"></div>
-            <form class="ask" id="ask-form">
-              <label class="visually-hidden" for="ask-input">Ask about this transaction</label>
-              <input id="ask-input" type="text" autocomplete="off" maxlength="2000" placeholder="Ask about this transaction">
-              <button class="btn btn-primary" type="submit" id="ask-submit">Ask</button>
-            </form>
-            <p class="ask-note" id="ask-note"></p>
-          </section>
-        </div>
-        <aside class="col-side" id="r-side" aria-label="Facts"></aside>
-      </div>
-      <details class="trace" id="trace">
-        <summary id="r-trace-summary"></summary>
-        <div class="trace-body" id="r-trace"></div>
-      </details>`;
-    $("#ask-form").addEventListener("submit", (event) => {
-      event.preventDefault();
-      const input = $("#ask-input");
-      const question = input.value.trim();
-      if (!question) return;
-      input.value = "";
-      ask(question);
-    });
-  }
+  if (!byId("r-head")) mountResult();
+  const report = $(".report", els.result);
+  const sources = new Map((analysis.report?.sources || []).map((s) => [s.id, s]));
 
   if (analysis.phase === "failed") {
-    region("head", "");
-    els.result.querySelector(".report").hidden = true;
-    region("trace-summary", traceSummary(analysis));
-    region("trace", traceBody(analysis));
-    renderFailure(analysis);
+    put("r-head", "none", "");
+    report.hidden = true;
+    put("r-failure", "failure", failureBox(analysis));
+    renderTrace(analysis);
     return;
   }
-  els.result.querySelector(".report").hidden = false;
-  $("#r-failure")?.remove();
+  report.hidden = false;
+  put("r-failure", "none", "");
 
-  const report = analysis.report;
-  const sources = new Map((report?.sources || []).map((s) => [s.id, s]));
-  region("head", report ? head(report) : headPending(analysis), true);
-  region("explanation", explanation(analysis, sources));
-  region("side", report ? side(report) : skeleton(), Boolean(report));
+  const data = analysis.report;
+  put("r-head", data ? "head" : "pending", data ? head(data) : headPending(analysis));
+  renderDiagnosis(data);
+  renderExplanation(analysis, sources);
+  put("r-side", data ? "side" : "skeleton", data ? side(data) : skeleton(9), (el) => el.children);
   renderChat(analysis, sources);
-  region("trace-summary", traceSummary(analysis));
-  region("trace", traceBody(analysis));
+  renderTrace(analysis);
   tick();
 }
 
-function renderFailure(analysis) {
-  let box = $("#r-failure");
-  if (!box) {
-    box = document.createElement("div");
-    box.id = "r-failure";
-    box.className = "failure-box enter";
-    els.result.prepend(box);
-  }
-  const html = `
-    <h2>This transaction could not be analyzed</h2>
-    <p>${esc(analysis.error)}</p>
-    <button class="btn btn-quiet" type="button" id="retry">Try again</button>`;
-  if (box.dataset.html !== html) {
-    box.dataset.html = html;
-    box.innerHTML = html;
-    $("#retry").addEventListener("click", () => start(analysis.tx_hash, analysis.network));
-  }
+function failureBox(analysis) {
+  return `
+    <div class="failure-box">
+      <h2>${esc(t("couldNotAnalyze"))}</h2>
+      <p>${esc(analysis.error)}</p>
+      <button class="btn btn-quiet btn-small" type="button" data-action="retry">${esc(t("tryAgain"))}</button>
+    </div>`;
+}
+
+function skeleton(lines, title = false) {
+  const spans = Array.from({ length: lines }, (_, i) => (i === 3 ? '<span class="sk-gap"></span>' : "<span></span>"));
+  return `<div class="skeleton" aria-hidden="true">${title ? '<span class="sk-title"></span>' : ""}${spans.join("")}</div>`;
 }
 
 function headPending(analysis) {
@@ -347,184 +450,79 @@ function headPending(analysis) {
   return `
     <div class="tx-head">
       <div class="tx-head-row">
-        <span class="status">Reading</span>
-        <span class="tx-hash">${esc(analysis.tx_hash)}</span>
+        <span class="status is-pending">${esc(t("reading"))}</span>
+        <span class="tx-hash">${esc(short(analysis.tx_hash))}</span>
       </div>
-      <h1 class="tx-title">Reading the transaction on ${esc(network?.name || analysis.network)}…</h1>
+      <h1 class="tx-title">${esc(t("readingOn", network?.name || analysis.network))}</h1>
+      <ul class="tx-meta"><li>&nbsp;</li></ul>
     </div>`;
 }
 
 function title(facts, diagnosis) {
-  if (facts.status === "failed" && diagnosis) return diagnosis.headline;
-  if (facts.kind === "native_transfer") {
-    return `Sent ${facts.value.formatted} to ${short(facts.target?.address)}`;
-  }
-  if (facts.kind === "contract_creation") return "Deployed a new contract";
-  const call = facts.call;
+  if (facts.status === "failed" && diagnosis) return tr(diagnosis.headline);
+  if (facts.kind === "native_transfer") return t("titleSent", facts.value.formatted, short(facts.target?.address));
+  if (facts.kind === "contract_creation") return t("titleDeployed");
   const contract = facts.target?.implementation_label || facts.target?.label || short(facts.target?.address);
-  if (call?.function) return `Called ${call.function} on ${contract}`;
-  return `Called an unknown function on ${contract}`;
+  return facts.call?.function ? t("titleCalled", facts.call.function, contract) : t("titleUnknownFn", contract);
 }
 
 function head(report) {
   const facts = report.facts;
   const failed = facts.status === "failed";
-  const statusClass = failed ? "is-failed" : facts.status === "success" ? "is-success" : "";
-  const statusText = failed ? "Failed" : facts.status === "success" ? "Succeeded" : facts.status;
+  const ok = facts.status === "success";
   const txLink = report.sources.find((s) => s.kind === "explorer")?.url;
-  const time = facts.timestamp ? new Date(facts.timestamp).toLocaleString() : null;
+  const time = facts.timestamp ? new Date(facts.timestamp).toLocaleString(state.lang === "pt" ? "pt-BR" : "en-US") : null;
   const meta = [
-    ["Network", esc(facts.network)],
-    facts.block_number != null ? ["Block", esc(facts.block_number.toLocaleString("en-US"))] : null,
-    time ? ["Time", esc(time)] : null,
-    facts.fee ? ["Fee", esc(facts.fee.formatted)] : null,
+    [t("network"), facts.network],
+    facts.block_number != null ? [t("block"), facts.block_number.toLocaleString(state.lang === "pt" ? "pt-BR" : "en-US")] : null,
+    time ? [t("time"), time] : null,
+    facts.fee ? [t("fee"), facts.fee.formatted] : null,
   ].filter(Boolean);
   return `
     <div class="tx-head">
       <div class="tx-head-row">
-        <span class="status ${statusClass}">${esc(statusText)}</span>
+        <span class="status ${failed ? "is-failed" : ok ? "is-success" : ""}">${esc(failed ? t("failed") : ok ? t("succeeded") : facts.status)}</span>
         <span class="tx-hash" title="${esc(facts.hash)}">${esc(short(facts.hash))}</span>
-        <button class="copy" type="button" data-copy="${esc(facts.hash)}" aria-label="Copy transaction hash">${ICON_COPY}</button>
-        ${txLink ? `<a class="ext" href="${esc(txLink)}" target="_blank" rel="noopener">View on explorer</a>` : ""}
+        <button class="copy" type="button" data-copy="${esc(facts.hash)}" aria-label="${esc(t("copyHash"))}">${ICON_COPY}</button>
+        ${txLink ? `<a class="ext" href="${esc(txLink)}" target="_blank" rel="noopener">${esc(t("viewExplorer"))}</a>` : ""}
       </div>
       <h1 class="tx-title">${esc(title(facts, report.diagnosis))}</h1>
-      <ul class="tx-meta">${meta.map(([k, v]) => `<li>${k} <b>${v}</b></li>`).join("")}</ul>
+      <ul class="tx-meta">${meta.map(([k, v]) => `<li>${esc(k)}<b>${esc(v)}</b></li>`).join("")}</ul>
     </div>`;
 }
 
-function stageTimes(analysis) {
-  const events = analysis.trace[0]?.events || [];
-  const marks = events.filter((e) => e.event === "stage").map((e) => [e.details.stage, e.at_ms]);
-  const ready = events.find((e) => e.event === "facts_ready")?.at_ms;
-  const times = new Map();
-  marks.forEach(([stage, at], i) => {
-    const end = marks[i + 1]?.[1] ?? (stage === "grounding" ? ready : undefined);
-    times.set(stage, { at, took: end != null ? end - at : null });
-  });
-  return times;
+/* Diagnosis: the deterministic answer to "why did it fail", shown first. */
+
+function renderDiagnosis(report) {
+  const el = byId("r-diag");
+  const d = report?.diagnosis;
+  el.hidden = !d;
+  if (!d) return;
+  put("r-diag", "diag", diagnosis(report));
 }
 
-function progress(analysis) {
-  const times = stageTimes(analysis);
-  const current = analysis.phase === "explaining" ? "explanation" : [...times.keys()].pop() || "facts";
-  const currentIndex = STAGES.findIndex(([key]) => key === current);
-  const llm = analysis.llm || state.llm;
-  const rows = STAGES.map(([key, label], i) => {
-    const status = i < currentIndex ? "is-done" : i === currentIndex ? "is-active" : "";
-    let time = "";
-    if (status === "is-done") time = duration(times.get(key)?.took);
-    if (status === "is-active") time = `<span data-timer="stage-${analysis.id}-${key}" data-elapsed="${key === "explanation" ? analysis.phase_elapsed_ms : analysis.elapsed_ms - (times.get(key)?.at || 0)}"></span>`;
-    const text = key === "explanation" && llm ? `${label} with ${esc(llm.model)}` : label;
-    return `<li class="${status}"><span class="dot"></span><span>${text}</span><span class="time">${time}</span></li>`;
-  });
-  const local = llm?.provider === "ollama" && analysis.phase === "explaining";
-  return `
-    <ol class="progress">${rows.join("")}</ol>
-    <div class="bar" role="progressbar" aria-label="Working"></div>
-    ${local ? '<p class="progress-note">The diagnosis and facts on the right are already final. A local model usually needs 1 to 2 minutes to write the explanation.</p>' : ""}`;
-}
-
-function explanation(analysis, sources) {
-  const report = analysis.report;
-  if (analysis.phase === "analyzing" || (analysis.phase === "explaining" && !report?.answer)) {
-    return progress(analysis);
-  }
-  if (report?.answer) return answerBlock(report.answer, sources);
-  const reason = report?.llm_error || "The language model did not answer.";
-  return `
-    <p class="answer">The facts, diagnosis and sources on this page come from the explorer, the RPC node and the contract code, without AI.</p>
-    <div class="notice">AI explanation unavailable: ${esc(reason)}</div>`;
-}
-
-function answerBlock(answer, sources) {
-  const warnings = answer.check?.warnings || [];
-  const meta = [
-    `${esc(answer.provider)}/${esc(answer.model)}`,
-    answer.duration_ms ? duration(answer.duration_ms) : null,
-    answer.check?.citations?.length ? `Cites sources ${answer.check.citations.map((id) => id.slice(1)).join(", ")}` : null,
-  ].filter(Boolean);
-  return `
-    <div class="answer">${markdown(answer.text, sources)}</div>
-    ${warnings.map((w) => `<div class="notice">${esc(w)}</div>`).join("")}
-    <div class="answer-foot">${meta.map((m) => `<span>${m}</span>`).join("")}</div>`;
-}
-
-function skeleton() {
-  return `<div class="skeleton" aria-hidden="true">${"<span></span>".repeat(9)}</div>`;
-}
-
-function side(report) {
-  const facts = report.facts;
-  const parts = [];
-  if (report.diagnosis) parts.push(diagnosisCard(report));
-  parts.push(`<section class="section"><h2 class="section-title">Transaction</h2>${factList(facts)}</section>`);
-  if (facts.transfers.length) parts.push(transfers(facts));
-  if (facts.events.length) parts.push(events(facts));
-  const notes = report.grounding?.security_notes || [];
-  if (notes.length) parts.push(securityNotes(notes));
-  const gaps = [...facts.gaps, ...(report.grounding?.gaps || [])];
-  if (gaps.length) {
-    parts.push(`
-      <section class="section"><h2 class="section-title">Not known</h2>
-        <ul class="rows">${gaps.map((g) => `<li>${esc(g.detail)}</li>`).join("")}</ul>
-      </section>`);
-  }
-  parts.push(sourceList(report.sources));
-  return parts.join("");
-}
-
-function party(p) {
-  if (!p) return "—";
-  const label = p.implementation_label || p.label;
-  const tags = (p.third_party_tags || [])
-    .map((t) => `<span class="tag ${p.flagged_as_scam ? "is-warn" : ""}" title="Label from the explorer, not on-chain data">${esc(t)}</span>`)
-    .join("");
-  const proxy = p.implementation && p.label ? `<span class="sub">via ${esc(p.label)} proxy</span>` : "";
-  const note = p.note ? `<span class="sub">${esc(p.note)}</span>` : "";
-  return `${addressLink(p.address, label)}${proxy}${note}${tags ? `<div>${tags}</div>` : ""}`;
-}
-
-function factList(facts) {
-  const rows = [
-    ["From", party(facts.sender)],
-    [facts.kind === "contract_creation" ? "Created" : "To", facts.created_contract ? addressLink(facts.created_contract) : party(facts.target)],
-  ];
-  if (facts.call) {
-    const fn = facts.call.function
-      ? `<code title="${esc(facts.call.signature)}">${esc(facts.call.function)}</code>`
-      : `<code>${esc(facts.call.selector)}</code><span class="sub">Function not decoded</span>`;
-    rows.push(["Function", fn]);
-  }
-  rows.push(["Value", esc(facts.value.formatted)]);
-  if (facts.fee) rows.push(["Fee", esc(facts.fee.formatted)]);
-  if (facts.gas_used != null) {
-    const pct = facts.gas_limit ? ` <span class="sub">${Math.round((facts.gas_used / facts.gas_limit) * 100)}% of the ${facts.gas_limit.toLocaleString("en-US")} limit</span>` : "";
-    rows.push(["Gas used", `${facts.gas_used.toLocaleString("en-US")}${pct}`]);
-  }
-  if (facts.nonce != null) rows.push(["Nonce", esc(facts.nonce)]);
-  return `<dl class="facts">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
-}
-
-function diagnosisCard(report) {
+function diagnosis(report) {
   const d = report.diagnosis;
-  const failure = report.facts.failure;
-  const revert = failure?.revert;
+  const revert = report.facts.failure?.revert;
   const reason = revert?.message || (revert?.name ? `${revert.name}()` : null);
   const site = (report.grounding?.snippets || []).find((s) => s.kind === "revert_site");
   const list = (label, items) =>
-    items?.length ? `<div class="diag-label">${label}</div><ul class="diag-list">${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>` : "";
+    items?.length ? `<div><p class="diag-label">${esc(label)}</p><ul class="diag-list">${items.map((i) => `<li>${esc(tr(i))}</li>`).join("")}</ul></div>` : "";
   const checks = (d.state_checks || []).map((c) => `${c.description}: ${c.result} (${c.note})`);
+  const level = t("confidenceLevels")[d.confidence] || d.confidence;
   return `
-    <section class="section card ${report.facts.status === "failed" ? "is-failed" : ""}">
-      <h2 class="section-title">Diagnosis</h2>
-      <p class="diag-meta">${esc(CATEGORY_LABELS[d.category] || d.category)} · <span title="${esc(CONFIDENCE_HINTS[d.confidence] || "")}">${esc(d.confidence)} confidence</span></p>
-      ${reason ? `<div class="diag-label">Revert reason</div><p class="diag-meta"><code>${esc(reason)}</code></p>` : ""}
-      ${site ? codeBlock(site) : ""}
-      ${list("Likely causes", d.likely_causes)}
-      ${list("Next steps", d.next_steps)}
-      ${list("Current on-chain state", checks)}
-      ${list("Evidence", d.evidence)}
-    </section>`;
+    <div class="diag-top">
+      <h2 class="section-title">${esc(t("diagnosis"))}</h2>
+      <p class="diag-meta">${esc(t("categories")[d.category] || d.category)} · <span title="${esc(t("confidenceHints")[d.confidence] || "")}">${esc(t("confidence", level))}</span></p>
+    </div>
+    ${reason ? `<p class="diag-reason">${esc(t("revertReason"))}: <code>${esc(reason)}</code></p>` : ""}
+    ${site ? codeBlock(site) : ""}
+    <div class="diag-cols">
+      ${list(t("likelyCauses"), d.likely_causes)}
+      ${list(t("nextSteps"), d.next_steps)}
+    </div>
+    ${checks.length ? `<div class="diag-cols">${list(t("currentState"), checks)}</div>` : ""}
+    ${d.evidence?.length ? `<details class="more"><summary>${esc(t("evidence"))} (${d.evidence.length})</summary><ul class="diag-list">${d.evidence.map((e) => `<li>${esc(tr(e))}</li>`).join("")}</ul></details>` : ""}`;
 }
 
 function codeBlock(snippet) {
@@ -536,112 +534,375 @@ function codeBlock(snippet) {
     .filter(([n, line]) => !hit || n === hit || (Math.abs(n - hit) <= 1 && !/^\s*(\/\/|\*|\/\*)/.test(line)));
   const indent = Math.min(...picked.filter(([, l]) => l.trim()).map(([, l]) => l.match(/^\s*/)[0].length));
   const body = picked
-    .map(([n, line]) => [n, line.slice(Number.isFinite(indent) ? indent : 0)])
-    .map(([n, line]) => `<span class="ln ${n === hit ? "is-hit" : ""}" data-n="${n}">${esc(line) || " "}</span>`)
+    .map(([n, line]) => `<span class="ln ${n === hit ? "is-hit" : ""}" data-n="${n}">${esc(line.slice(Number.isFinite(indent) ? indent : 0)) || " "}</span>`)
     .join("");
   const file = snippet.path.split("/").pop();
   return `
-    <div class="diag-label">Check that failed</div>
+    <p class="diag-label" style="margin-top:20px">${esc(t("failedCheck"))}</p>
     <pre class="codeblock">${body}</pre>
-    <p class="code-caption"><a class="ext" href="${esc(snippet.url)}" target="_blank" rel="noopener">${esc(file)} line ${hit || snippet.start_line}</a> · ${esc(snippet.repository)}@${esc(snippet.commit.slice(0, 7))}${snippet.matched_by === "selector only" ? " · matched by selector only" : ""}</p>`;
+    <p class="code-caption"><a class="ext" href="${esc(snippet.url)}" target="_blank" rel="noopener">${esc(t("line", file, hit || snippet.start_line))}</a> · ${esc(snippet.repository)}@${esc(snippet.commit.slice(0, 7))}${snippet.matched_by === "selector only" ? ` · ${esc(t("selectorOnly"))}` : ""}</p>`;
+}
+
+/* Explanation: progress while the model writes, then the answer. */
+
+function stageTimes(analysis) {
+  const events = analysis.trace?.[0]?.events || [];
+  const marks = events.filter((e) => e.event === "stage").map((e) => [e.details.stage, e.at_ms]);
+  const ready = events.find((e) => e.event === "facts_ready")?.at_ms;
+  const times = new Map();
+  marks.forEach(([stage, at], i) => {
+    const end = marks[i + 1]?.[1] ?? (stage === "grounding" ? ready : undefined);
+    times.set(stage, { at, took: end != null ? end - at : null });
+  });
+  return times;
+}
+
+const STEP_ICON = '<span class="step-icon" aria-hidden="true"><svg viewBox="0 0 18 18"><circle class="ring" cx="9" cy="9" r="7"/><path class="check" d="M5 9.5l2.6 2.4L13 6.5"/></svg></span>';
+
+function renderExplanation(analysis, sources) {
+  const report = analysis.report;
+  const waiting = analysis.phase === "analyzing" || (analysis.phase === "explaining" && !report?.answer);
+  if (waiting) {
+    renderProgress(analysis);
+    return;
+  }
+  if (report?.answer) {
+    put("r-explanation", "answer", answerBlock(report.answer, sources, analysis), (el) => [...$(".answer", el).children, ...[...el.children].slice(1)]);
+    return;
+  }
+  const reason = report?.llm_error || t("llmNoAnswer");
+  put("r-explanation", "off", `<p class="lead">${esc(t("noAi"))}</p><div class="notice">${esc(t("aiUnavailable", reason))}</div>`);
+}
+
+function renderProgress(analysis) {
+  const el = byId("r-explanation");
+  if (el.dataset.kind !== "progress") {
+    el.dataset.kind = "progress";
+    el.dataset.html = "";
+    el.innerHTML = `
+      <ol class="progress">${STAGES.map((key) => `<li data-stage="${key}">${STEP_ICON}<span class="label"></span><span class="time"></span></li>`).join("")}</ol>
+      <p class="progress-note" hidden></p>`;
+    reveal($(".progress", el).children, { step: 40 });
+  }
+  const times = stageTimes(analysis);
+  const current = analysis.phase === "explaining" ? "explanation" : [...times.keys()].pop() || "facts";
+  const currentIndex = STAGES.indexOf(current);
+  const llm = analysis.llm || state.llm;
+  for (const row of el.querySelectorAll("[data-stage]")) {
+    const key = row.dataset.stage;
+    const index = STAGES.indexOf(key);
+    row.classList.toggle("is-done", index < currentIndex);
+    row.classList.toggle("is-active", index === currentIndex);
+    const label = t("stages")[key];
+    $(".label", row).textContent = key === "explanation" && llm ? t("withModel", label, llm.model) : label;
+    const time = $(".time", row);
+    if (index < currentIndex) {
+      time.removeAttribute("data-timer");
+      time.textContent = duration(times.get(key)?.took);
+    } else if (index === currentIndex) {
+      const timerKey = `stage-${analysis.id}-${key}`;
+      const elapsed = key === "explanation" ? analysis.phase_elapsed_ms : (analysis.elapsed_ms ?? 0) - (times.get(key)?.at || 0);
+      if (analysis.id) startTimer(timerKey, elapsed);
+      time.dataset.timer = timerKey;
+    } else {
+      time.removeAttribute("data-timer");
+      time.textContent = "";
+    }
+  }
+  const note = $(".progress-note", el);
+  const showNote = llm?.provider === "ollama" && analysis.phase === "explaining";
+  note.textContent = t("waitNote");
+  if (showNote && note.hidden) {
+    note.hidden = false;
+    reveal([note]);
+  } else if (!showNote) note.hidden = true;
+}
+
+function answerBlock(answer, sources, analysis) {
+  const warnings = answer.check?.warnings || [];
+  const cited = answer.check?.citations || [];
+  const meta = [
+    `${esc(answer.provider)}/${esc(answer.model)}`,
+    answer.duration_ms ? duration(answer.duration_ms) : null,
+    cited.length ? esc(t("citesSources", cited.map((id) => id.slice(1)).join(", "))) : null,
+  ].filter(Boolean);
+  const otherLanguage = analysis && analysis.language && analysis.language !== state.lang;
+  return `
+    <div class="answer">${markdown(answer.text, sources)}</div>
+    ${warnings.map((w) => `<div class="notice">${esc(w)}</div>`).join("")}
+    <div class="answer-foot">${meta.map((m) => `<span>${m}</span>`).join("")}${
+      otherLanguage ? `<button class="btn btn-quiet btn-small" type="button" data-action="reexplain">${esc(t("reExplain"))}</button>` : ""
+    }</div>`;
+}
+
+/* Aside: verifiable details and sources, visually apart from the prose. */
+
+function side(report) {
+  const facts = report.facts;
+  const parts = [`<section class="section"><h2 class="section-title">${esc(t("details"))}</h2>${factList(facts)}</section>`];
+  if (facts.transfers.length) parts.push(transfers(facts));
+  if (facts.events.length) parts.push(events(facts));
+  const notes = report.grounding?.security_notes || [];
+  if (notes.length) parts.push(securityNotes(notes));
+  const gaps = [...facts.gaps, ...(report.grounding?.gaps || [])];
+  if (gaps.length) {
+    parts.push(`<section class="section"><h2 class="section-title">${esc(t("notKnown"))}</h2><ul class="rows">${gaps.map((g) => `<li>${esc(tr(g.detail))}</li>`).join("")}</ul></section>`);
+  }
+  parts.push(sourceList(report.sources));
+  return parts.join("");
+}
+
+function party(p) {
+  if (!p) return "—";
+  const label = p.implementation_label || p.label;
+  const tags = (p.third_party_tags || [])
+    .map((tag) => `<span class="tag ${p.flagged_as_scam ? "is-warn" : ""}" title="${esc(t("tagTitle"))}">${esc(tag)}</span>`)
+    .join("");
+  const proxy = p.implementation && p.label ? `<span class="sub">${esc(t("viaProxy", p.label))}</span>` : "";
+  const note = p.note ? `<span class="sub">${esc(tr(p.note))}</span>` : "";
+  return `${addressLink(p.address, label)}${proxy}${note}${tags ? `<div class="tags">${tags}</div>` : ""}`;
+}
+
+function factList(facts) {
+  const locale = state.lang === "pt" ? "pt-BR" : "en-US";
+  const rows = [
+    [t("from"), party(facts.sender)],
+    [facts.kind === "contract_creation" ? t("created") : t("to"), facts.created_contract ? addressLink(facts.created_contract) : party(facts.target)],
+  ];
+  if (facts.call) {
+    rows.push([
+      t("fn"),
+      facts.call.function
+        ? `<code title="${esc(facts.call.signature)}">${esc(facts.call.function)}</code>`
+        : `<code>${esc(facts.call.selector)}</code><span class="sub">${esc(t("notDecoded"))}</span>`,
+    ]);
+  }
+  rows.push([t("value"), esc(facts.value.formatted)]);
+  if (facts.fee) rows.push([t("fee"), esc(facts.fee.formatted)]);
+  if (facts.gas_used != null) {
+    const pct = facts.gas_limit
+      ? `<span class="sub">${esc(t("gasOfLimit", Math.round((facts.gas_used / facts.gas_limit) * 100), facts.gas_limit.toLocaleString(locale)))}</span>`
+      : "";
+    rows.push([t("gasUsed"), `${facts.gas_used.toLocaleString(locale)}${pct}`]);
+  }
+  if (facts.nonce != null) rows.push([t("nonce"), esc(facts.nonce)]);
+  return `<dl class="facts">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("")}</dl>`;
 }
 
 function transfers(facts) {
-  const rows = facts.transfers.map((t) => {
-    const what = t.amount ? esc(t.amount.formatted) : t.token_id != null ? `${esc(t.token_label || "NFT")} #${esc(t.token_id)}` : esc(t.standard);
-    return `<li>${what}<div class="muted">${addressLink(t.sender)} → ${addressLink(t.recipient)}</div></li>`;
+  const rows = facts.transfers.map((x) => {
+    const what = x.amount ? esc(x.amount.formatted) : x.token_id != null ? `${esc(x.token_label || "NFT")} #${esc(x.token_id)}` : esc(x.standard);
+    return `<li>${what}<div class="muted">${addressLink(x.sender)} → ${addressLink(x.recipient)}</div></li>`;
   });
-  return `<section class="section"><h2 class="section-title">Transfers</h2><ul class="rows">${rows.join("")}</ul></section>`;
+  return `<section class="section"><h2 class="section-title">${esc(t("transfers"))}</h2><ul class="rows">${rows.join("")}</ul></section>`;
 }
 
 function events(facts) {
   const rows = facts.events.map(
-    (e) => `<li><code>${esc(e.name || (e.raw_topics?.[0] ? short(e.raw_topics[0]) : "Unknown event"))}</code><div class="muted">${addressLink(e.contract, e.contract_label)}</div></li>`,
+    (e) => `<li><code>${esc(e.name || (e.raw_topics?.[0] ? short(e.raw_topics[0]) : t("unknownEvent")))}</code><div class="muted">${addressLink(e.contract, e.contract_label)}</div></li>`,
   );
-  return `<section class="section"><h2 class="section-title">Events</h2><ul class="rows">${rows.join("")}</ul></section>`;
+  return `<section class="section"><h2 class="section-title">${esc(t("events"))}</h2><ul class="rows">${rows.join("")}</ul></section>`;
 }
 
 function securityNotes(notes) {
   const rows = notes.map((n) => {
-    const titleHtml = n.url ? `<a class="ext" href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a>` : esc(n.title);
-    return `<li>${titleHtml}<div class="muted">${esc(n.detail)}</div></li>`;
+    const heading = n.url ? `<a class="ext" href="${esc(n.url)}" target="_blank" rel="noopener">${esc(tr(n.title))}</a>` : esc(tr(n.title));
+    return `<li>${heading}<div class="muted">${esc(tr(n.detail))}</div></li>`;
   });
-  return `<section class="section"><h2 class="section-title">Worth checking</h2><ul class="rows">${rows.join("")}</ul></section>`;
+  return `<section class="section"><h2 class="section-title">${esc(t("worthChecking"))}</h2><ul class="rows">${rows.join("")}</ul></section>`;
 }
 
-const KIND_LABELS = { explorer: "Explorer", rpc: "RPC node", abi: "Verified contract", repository: "Source code" };
-
 function sourceList(sources) {
+  const kinds = t("sourceKinds");
   const rows = sources.map(
-    (s) => `<li data-sid="${s.id}"><span class="sid">${esc(s.id.slice(1))}</span><span><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a><span class="kind">${esc(KIND_LABELS[s.kind] || s.kind)}</span></span></li>`,
+    (s) => `<li data-sid="${s.id}"><span class="sid">${esc(s.id.slice(1))}</span><span><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(tr(s.title))}</a><span class="kind">${esc(kinds[s.kind] || s.kind)}</span></span></li>`,
   );
-  return `<section class="section" id="sources"><h2 class="section-title">Sources</h2><ol class="sources">${rows.join("")}</ol></section>`;
+  return `<section class="section" id="sources"><h2 class="section-title">${esc(t("sources"))}</h2><ol class="sources">${rows.join("")}</ol></section>`;
 }
 
 /* ---------- chat ---------- */
 
-function suggestions(facts) {
-  return facts.status === "failed"
-    ? ["Is it safe to send it again?", "Which check in the contract failed?", "Did I lose any money?"]
-    : ["What exactly did this transaction do?", "Who paid the fee, and how much?", "Is anything here risky?"];
-}
-
 function renderChat(analysis, sources) {
-  const chat = $("#chat");
+  const chat = byId("chat");
   const report = analysis.report;
-  const usable = report && (analysis.llm || state.llm) && !(analysis.phase === "done" && !report.answer);
-  chat.hidden = !usable;
+  const usable = Boolean(report && (analysis.llm || state.llm) && !(analysis.phase === "done" && !report.answer));
+  if (usable && chat.hidden) {
+    chat.hidden = false;
+    reveal([chat]);
+  } else if (!usable) chat.hidden = true;
   if (!usable) return;
 
-  const thread = analysis.questions.map((q) => {
-    let body;
-    if (q.status === "done") body = answerBlock(q.answer, sources);
-    else if (q.status === "failed") body = `<div class="notice is-error">${esc(q.error)}</div>`;
-    else if (q.status === "queued") body = `<p class="thinking"><span class="dot"></span>Waiting for the explanation to finish</p>`;
-    else body = `<p class="thinking"><span class="dot"></span>Thinking <span data-timer="q-${analysis.id}-${q.id}" data-elapsed="${q.elapsed_ms || 0}"></span></p>`;
-    return `<article class="qa"><p class="qa-q">${esc(q.question)}</p>${body}</article>`;
-  });
-  region("thread", thread.join(""));
+  const thread = byId("r-thread");
+  for (const q of analysis.questions) {
+    let item = thread.querySelector(`[data-q="${q.id}"]`);
+    if (!item) {
+      item = document.createElement("article");
+      item.className = "qa";
+      item.dataset.q = q.id;
+      item.innerHTML = `<p class="qa-q"></p><div class="qa-body"></div>`;
+      $(".qa-q", item).textContent = q.question;
+      thread.append(item);
+      reveal([item]);
+    }
+    const body = $(".qa-body", item);
+    if (body.dataset.status === q.status) continue;
+    body.dataset.status = q.status;
+    if (q.status === "done") {
+      body.innerHTML = answerBlock(q.answer, sources);
+      reveal([...$(".answer", body).children, ...[...body.children].slice(1)]);
+    } else if (q.status === "failed") {
+      body.innerHTML = `<div class="notice is-error">${esc(q.error)}</div>`;
+      reveal(body.children);
+    } else {
+      const key = `q-${analysis.id}-${q.id}`;
+      if (q.status === "running") startTimer(key, q.elapsed_ms || 0);
+      const label = q.status === "queued" ? t("waitingExplanation") : t("thinking");
+      body.innerHTML = `<p class="thinking"><span class="dots"><i></i><i></i><i></i></span>${esc(label)}${q.status === "running" ? ` <span class="mono" data-timer="${key}"></span>` : ""}</p>`;
+    }
+  }
 
-  const suggest = analysis.questions.length
-    ? ""
-    : `<div class="suggestions">${suggestions(report.facts).map((s) => `<button class="chip" type="button" data-ask="${esc(s)}">${esc(s)}</button>`).join("")}</div>`;
-  region("suggest", suggest);
+  const chips = analysis.questions.length ? [] : report.facts.status === "failed" ? t("suggestFailed") : t("suggestOk");
+  put("r-suggest", chips.length ? "chips" : "none", chips.length ? `<div class="suggestions">${chips.map((s) => `<button class="chip" type="button" data-ask="${esc(s)}">${esc(s)}</button>`).join("")}</div>` : "", (el) => el.firstElementChild?.children || []);
 }
 
 /* ---------- trace ---------- */
 
-function traceSummary(analysis) {
-  const count = analysis.trace.reduce((n, seg) => n + seg.events.length, 0);
-  const busy = isBusy(analysis);
-  return `Trace <span class="trace-count">${count} steps · ${busy ? "running" : duration(analysis.elapsed_ms)}</span>`;
+function renderTrace(analysis) {
+  const trace = analysis.trace || [];
+  const count = trace.reduce((n, seg) => n + seg.events.length, 0);
+  const status = isBusy(analysis) ? t("running") : duration(analysis.elapsed_ms);
+  const summary = byId("r-trace-summary");
+  const summaryHtml = `${esc(t("trace"))} <span class="trace-count">${esc(t("traceSteps", count))}${status ? ` · ${esc(status)}` : ""}</span>`;
+  if (summary.innerHTML !== summaryHtml) summary.innerHTML = summaryHtml;
+
+  const body = trace.length
+    ? trace
+        .map((segment) => {
+          const rows = segment.events.map((e) => {
+            const d = e.details || {};
+            const result = d.error ? `<span class="bad">${esc(d.error)}</span>` : d.status != null ? esc(d.status) : "";
+            let what = d.url || e.message;
+            if (e.event === "llm_completion") what = `${d.provider}/${d.model} · ${d.input_tokens ?? "?"} tokens in, ${d.output_tokens ?? "?"} out`;
+            if (e.event === "repo_fetch") what = `${d.repository} (git fetch)`;
+            return `<tr><td class="num">+${duration(e.at_ms)}</td><td class="ev">${esc(e.event)}</td><td>${result}</td><td class="num">${d.duration_ms != null ? duration(d.duration_ms) : ""}</td><td class="msg">${esc(what)}</td></tr>`;
+          });
+          return `<p class="trace-segment">${esc(t("segment", segment.label))}</p><table>${rows.join("")}</table>`;
+        })
+        .join("")
+    : `<p class="trace-segment">${esc(t("noSteps"))}</p>`;
+  const el = byId("r-trace");
+  if (el.dataset.html !== body) {
+    el.dataset.html = body;
+    el.innerHTML = body;
+  }
 }
 
-function traceBody(analysis) {
-  if (!analysis.trace.length) return '<p class="trace-segment">No steps recorded yet.</p>';
-  return analysis.trace
-    .map((segment) => {
-      const rows = segment.events.map((e) => {
-        const d = e.details || {};
-        const status = d.error ? `<span class="bad">${esc(d.error)}</span>` : d.status != null ? esc(d.status) : "";
-        const took = d.duration_ms != null ? duration(d.duration_ms) : "";
-        let what = d.url || e.message;
-        if (e.event === "llm_completion") what = `${d.provider}/${d.model} · ${d.input_tokens ?? "?"} tokens in, ${d.output_tokens ?? "?"} out`;
-        if (e.event === "repo_fetch") what = `${d.repository} (git fetch)`;
-        return `<tr><td class="num">+${duration(e.at_ms)}</td><td class="ev">${esc(e.event)}</td><td>${status}</td><td class="num">${took}</td><td class="msg">${esc(what)}</td></tr>`;
-      });
-      return `<p class="trace-segment">${esc(segment.label)}</p><table>${rows.join("")}</table>`;
+/* ---------- history ---------- */
+
+function loadHistory() {
+  try {
+    return JSON.parse(localStorage.getItem(HISTORY_KEY) || "[]");
+  } catch {
+    return [];
+  }
+}
+
+function remember(analysis) {
+  const report = analysis.report;
+  if (!analysis.id || !report) return;
+  const entry = {
+    id: analysis.id,
+    tx: analysis.tx_hash,
+    network: analysis.network,
+    status: report.facts.status,
+    title: report.facts.status === "failed" && report.diagnosis ? report.diagnosis.headline : null,
+    fn: report.facts.call?.function || null,
+    at: Date.now(),
+  };
+  const list = loadHistory().filter((e) => e.tx !== entry.tx || e.network !== entry.network);
+  list.unshift(entry);
+  try {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(list.slice(0, 8)));
+  } catch {
+    /* storage unavailable: history is a convenience only */
+  }
+}
+
+function renderHistory() {
+  const list = loadHistory();
+  if (!list.length) {
+    els.history.innerHTML = `<p class="history-empty">${esc(t("historyEmpty"))}</p>`;
+    return;
+  }
+  els.history.innerHTML = list
+    .map((e, i) => {
+      const label = e.title ? tr(e.title) : e.fn ? `${e.fn}()` : short(e.tx);
+      const network = state.networks.get(e.network)?.name || e.network;
+      return `<button class="history-item" type="button" role="menuitem" data-history="${i}">
+        <span class="dot ${e.status === "failed" ? "is-failed" : e.status === "success" ? "is-success" : ""}"></span>
+        <span class="history-title">${esc(label)}</span>
+        <span class="history-meta">${esc(short(e.tx))} · ${esc(network)} · ${esc(since(e.at))}</span>
+      </button>`;
     })
     .join("");
 }
 
+function openHistory() {
+  renderHistory();
+  els.history.classList.add("is-open");
+  els.historyBtn.setAttribute("aria-expanded", "true");
+  els.history.querySelector("button")?.focus({ preventScroll: true });
+}
+
+function closeHistory() {
+  els.history.classList.remove("is-open");
+  els.historyBtn.setAttribute("aria-expanded", "false");
+}
+
+/* ---------- language ---------- */
+
+function applyStaticText() {
+  document.documentElement.lang = state.lang === "pt" ? "pt-BR" : "en";
+  for (const el of document.querySelectorAll("[data-i18n]")) el.textContent = t(el.dataset.i18n);
+  for (const el of document.querySelectorAll("[data-i18n-placeholder]")) el.placeholder = t(el.dataset.i18nPlaceholder);
+  for (const el of document.querySelectorAll("[data-i18n-aria]")) el.setAttribute("aria-label", t(el.dataset.i18nAria));
+  els.lang.dataset.lang = state.lang;
+  for (const button of els.lang.querySelectorAll("[data-lang]")) button.setAttribute("aria-pressed", String(button.dataset.lang === state.lang));
+  if (state.networks.size) renderModel();
+}
+
+function setLang(lang) {
+  if (lang === state.lang) return;
+  state.lang = lang;
+  try {
+    localStorage.setItem(LANG_KEY, lang);
+  } catch {
+    /* ignore */
+  }
+  applyStaticText();
+  if (state.analysis && byId("r-head")) {
+    // Same content in the other language: swap the text without replaying entrance motion.
+    state.quiet = true;
+    for (const id of ["r-head", "r-failure", "r-diag", "r-explanation", "r-side", "r-suggest"]) {
+      const el = byId(id);
+      if (el) el.dataset.kind = "";
+    }
+    byId("r-thread").innerHTML = "";
+    render(state.analysis);
+    state.quiet = false;
+  }
+}
+
 /* ---------- timers and events ---------- */
+
+function startTimer(key, elapsedMs) {
+  if (!state.starts.has(key)) state.starts.set(key, Date.now() - Number(elapsedMs || 0));
+}
 
 function tick() {
   for (const el of document.querySelectorAll("[data-timer]")) {
-    const key = el.dataset.timer;
-    if (!state.starts.has(key)) state.starts.set(key, Date.now() - Number(el.dataset.elapsed || 0));
-    el.textContent = clock(Date.now() - state.starts.get(key));
+    const startedAt = state.starts.get(el.dataset.timer);
+    if (startedAt != null) el.textContent = clock(Date.now() - startedAt);
   }
 }
 setInterval(tick, 1000);
@@ -651,56 +912,97 @@ function setHot(sid, on) {
 }
 
 document.addEventListener("mouseover", (event) => {
-  const el = event.target.closest("[data-sid]");
+  const el = event.target.closest?.("[data-sid]");
   if (el) setHot(el.dataset.sid, true);
 });
 document.addEventListener("mouseout", (event) => {
-  const el = event.target.closest("[data-sid]");
+  const el = event.target.closest?.("[data-sid]");
   if (el) setHot(el.dataset.sid, false);
 });
 
 document.addEventListener("click", async (event) => {
-  const chip = event.target.closest("[data-ask]");
+  const target = event.target;
+  if (!target.closest(".menu")) closeHistory();
+
+  const action = target.closest("[data-action]")?.dataset.action;
+  if (action === "home" || action === "new") {
+    event.preventDefault();
+    goHome();
+    return;
+  }
+  if (action === "retry" || action === "reexplain") {
+    const a = state.analysis;
+    if (a) start(a.tx_hash, a.network);
+    return;
+  }
+  const lang = target.closest("[data-lang]")?.dataset.lang;
+  if (lang) {
+    setLang(lang);
+    return;
+  }
+  const item = target.closest("[data-history]");
+  if (item) {
+    reopen(loadHistory()[Number(item.dataset.history)]);
+    return;
+  }
+  const chip = target.closest("[data-ask]");
   if (chip) {
     ask(chip.dataset.ask);
     return;
   }
-  const copy = event.target.closest("[data-copy]");
+  const copy = target.closest("[data-copy]");
   if (copy) {
     try {
       await navigator.clipboard.writeText(copy.dataset.copy);
       copy.innerHTML = ICON_CHECK;
       setTimeout(() => (copy.innerHTML = ICON_COPY), 1200);
     } catch {
-      /* clipboard unavailable (insecure context); nothing to do */
+      /* clipboard unavailable */
     }
   }
 });
+
+els.historyBtn.addEventListener("click", () => {
+  if (els.history.classList.contains("is-open")) closeHistory();
+  else openHistory();
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && els.history.classList.contains("is-open")) {
+    closeHistory();
+    els.historyBtn.focus();
+  }
+});
+
+addEventListener("scroll", () => els.topbar.classList.toggle("is-scrolled", scrollY > 4), { passive: true });
 
 els.form.addEventListener("submit", (event) => {
   event.preventDefault();
   start(els.hash.value.trim(), els.network.value);
 });
-
 els.hash.addEventListener("input", () => (els.error.textContent = ""));
 
 /* ---------- boot ---------- */
 
 (async () => {
+  let saved = null;
+  try {
+    saved = localStorage.getItem(LANG_KEY);
+  } catch {
+    /* ignore */
+  }
+  state.lang = saved || (navigator.language?.toLowerCase().startsWith("pt") ? "pt" : "en");
+  applyStaticText();
   try {
     await loadNetworks();
   } catch (error) {
-    els.error.textContent = `The local API is not responding: ${error.message}`;
+    els.error.textContent = t("apiDown", error.message);
     return;
   }
   const params = new URLSearchParams(location.search);
   const tx = params.get("tx");
   const network = params.get("network");
   if (network && state.networks.has(network)) els.network.value = network;
-  if (tx) {
-    els.hash.value = tx;
-    start(tx.trim(), els.network.value);
-  } else {
-    els.hash.focus();
-  }
+  if (tx) start(tx.trim(), els.network.value);
+  else els.hash.focus();
 })();

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AnyChain</title>
   <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#111111">
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,32 +13,52 @@
   <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
-  <header class="topbar">
-    <a class="wordmark" href="/" aria-label="AnyChain home">
-      <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg>
-      anychain
-    </a>
-    <span class="model" id="model" hidden></span>
+  <header class="topbar" id="topbar">
+    <div class="topbar-inner">
+      <a class="wordmark" href="/" data-action="home" aria-label="AnyChain">
+        <svg class="mark" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="12" r="6"/><circle cx="15" cy="12" r="6"/></svg>
+        <span>anychain</span>
+      </a>
+      <nav class="nav" aria-label="Main">
+        <button class="nav-link" type="button" data-action="new" id="nav-new" hidden>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>
+          <span data-i18n="newAnalysis">New analysis</span>
+        </button>
+        <div class="menu">
+          <button class="nav-link" type="button" id="history-btn" aria-haspopup="true" aria-expanded="false" aria-controls="history">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/></svg>
+            <span data-i18n="history">History</span>
+          </button>
+          <div class="popover" id="history" role="menu"></div>
+        </div>
+        <div class="lang" role="group" data-i18n-aria="language" aria-label="Language">
+          <span class="lang-thumb" aria-hidden="true"></span>
+          <button type="button" data-lang="en" aria-pressed="true">EN</button>
+          <button type="button" data-lang="pt" aria-pressed="false">PT</button>
+        </div>
+        <span class="model" id="model" hidden></span>
+      </nav>
+    </div>
   </header>
 
   <main id="main" class="main is-empty">
-    <section class="search" aria-label="Analyze a transaction">
-      <h1 class="search-title">Explain any EVM transaction.</h1>
+    <section class="search" aria-labelledby="tagline">
+      <h1 class="search-title" id="tagline" data-i18n="tagline">Explain any EVM transaction.</h1>
       <form id="form" class="search-form" novalidate>
-        <label class="visually-hidden" for="hash">Transaction hash</label>
+        <label class="visually-hidden" for="hash" data-i18n="hashLabel">Transaction hash</label>
         <input id="hash" name="hash" class="hash-input" type="text" autocomplete="off" spellcheck="false"
-               placeholder="Transaction hash, 0x…" aria-describedby="form-error">
-        <label class="visually-hidden" for="network">Network</label>
+               data-i18n-placeholder="hashPlaceholder" placeholder="Transaction hash, 0x…" aria-describedby="form-error">
+        <label class="visually-hidden" for="network" data-i18n="network">Network</label>
         <div class="select-wrap">
           <select id="network" name="network" class="network-select"></select>
           <svg class="chevron" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
         </div>
-        <button id="submit" class="btn btn-primary" type="submit">Analyze</button>
+        <button id="submit" class="btn btn-primary" type="submit"><span data-i18n="analyze">Analyze</span></button>
       </form>
       <p id="form-error" class="form-error" role="alert"></p>
     </section>
 
-    <section id="result" class="result" hidden aria-live="polite"></section>
+    <section id="result" class="result" hidden></section>
   </main>
 
   <script src="/static/app.js" type="module"></script>

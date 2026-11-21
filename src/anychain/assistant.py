@@ -1,0 +1,193 @@
+"""Orchestration: facts (deterministic) -> diagnosis (rules) -> explanation (LLM).
+
+The LLM is optional. Without one, or when it fails, the report still carries the facts and
+the diagnosis, and the failure is stated in the report instead of raised.
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from dataclasses import dataclass, field
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from anychain.context import ChainContext
+from anychain.diagnosis import Diagnosis, diagnose
+from anychain.explainer import TransactionExplainer
+from anychain.facts import Source, SourceKind, TransactionFacts
+from anychain.llm.base import LLMClient, LLMError, Message
+from anychain.observability import TraceEvent, capture_trace
+from anychain.prompt import FIRST_QUESTION, AnswerCheck, check_answer, facts_message, system_prompt
+
+log = logging.getLogger(__name__)
+
+
+class Answer(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    question: str
+    text: str
+    provider: str
+    model: str
+    check: AnswerCheck
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    duration_ms: float | None = None
+    notes: list[str] = Field(default_factory=list)
+
+
+class Report(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    facts: TransactionFacts
+    diagnosis: Diagnosis | None
+    sources: list[Source]
+    answer: Answer | None = None
+    llm_error: str | None = None
+    trace: list[TraceEvent] = Field(default_factory=list)
+    duration_ms: float
+
+
+@dataclass
+class Conversation:
+    """A report plus the chat history about it; follow-up questions reuse the same facts."""
+
+    assistant: Assistant
+    report: Report
+    llm_context: dict[str, Any]
+    messages: list[Message] = field(default_factory=list)
+
+    def ask(self, question: str) -> Answer:
+        return self.assistant.answer(self, question)
+
+
+class Assistant:
+    def __init__(
+        self,
+        context: ChainContext,
+        llm: LLMClient | None,
+        language: str = "English",
+    ) -> None:
+        self.ctx = context
+        self.llm = llm
+        self._system = system_prompt(language)
+
+    def analyze(self, tx_hash: str, question: str | None = None) -> Conversation:
+        started = time.perf_counter()
+        with capture_trace() as trace:
+            log.info("analysis started for %s", tx_hash, extra={"event": "analysis_start"})
+            facts = TransactionExplainer(self.ctx).explain(tx_hash)
+            diagnosis = diagnose(facts, self.ctx.rpc, self.ctx.explorer)
+            sources = _all_sources(facts, diagnosis)
+            llm_context = build_llm_context(facts, diagnosis, sources)
+            report = Report(
+                facts=facts,
+                diagnosis=diagnosis,
+                sources=sources,
+                duration_ms=0,
+            )
+            conversation = Conversation(self, report, llm_context)
+            llm_error = None
+            answer = None
+            if self.llm is not None:
+                try:
+                    answer = self.answer(conversation, question or FIRST_QUESTION)
+                except LLMError as exc:
+                    llm_error = str(exc)
+                    log.warning("LLM unavailable: %s", exc, extra={"event": "llm_error"})
+            else:
+                llm_error = "No LLM configured; showing the deterministic report only."
+            log.info("analysis finished", extra={"event": "analysis_end"})
+        conversation.report = report.model_copy(
+            update={
+                "answer": answer,
+                "llm_error": llm_error,
+                "trace": trace.events,
+                "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+            }
+        )
+        return conversation
+
+    def answer(self, conversation: Conversation, question: str) -> Answer:
+        if self.llm is None:
+            raise LLMError("no LLM configured")
+        first = not conversation.messages
+        content = facts_message(conversation.llm_context, question) if first else question
+        pending = [*conversation.messages, Message("user", content)]
+        completion = self.llm.complete(self._system, pending)
+        check = check_answer(completion.text, conversation.llm_context, conversation.report.sources)
+        log.info(
+            "llm answered with %s/%s",
+            completion.provider,
+            completion.model,
+            extra={
+                "event": "llm_completion",
+                "provider": completion.provider,
+                "model": completion.model,
+                "input_tokens": completion.input_tokens,
+                "output_tokens": completion.output_tokens,
+                "duration_ms": completion.duration_ms,
+            },
+        )
+        for warning in check.warnings:
+            log.warning("answer check: %s", warning, extra={"event": "answer_check"})
+        conversation.messages = [*pending, Message("assistant", completion.text)]
+        return Answer(
+            question=question,
+            text=completion.text,
+            provider=completion.provider,
+            model=completion.model,
+            check=check,
+            input_tokens=completion.input_tokens,
+            output_tokens=completion.output_tokens,
+            duration_ms=completion.duration_ms,
+            notes=completion.notes,
+        )
+
+
+def _all_sources(facts: TransactionFacts, diagnosis: Diagnosis | None) -> list[Source]:
+    sources = list(facts.sources)
+    if diagnosis is not None and diagnosis.state_checks:
+        endpoint = diagnosis.state_checks[0].endpoint
+        sources.append(
+            Source(
+                id=f"S{len(sources) + 1}",
+                kind=SourceKind.RPC,
+                title="eth_call reads of current token balance/allowance",
+                url=endpoint,
+            )
+        )
+    return sources
+
+
+def build_llm_context(
+    facts: TransactionFacts, diagnosis: Diagnosis | None, sources: list[Source]
+) -> dict[str, Any]:
+    """The JSON the model sees: facts without noise, the diagnosis, and the source list."""
+    transaction = facts.model_dump(mode="json", exclude={"sources"}, exclude_none=True)
+    for event in transaction.get("events", []):
+        if event.get("name"):
+            event.pop("raw_topics", None)
+    context: dict[str, Any] = {
+        "transaction": _drop_empty(transaction),
+        "diagnosis": diagnosis.model_dump(mode="json", exclude_none=True) if diagnosis else None,
+        "sources": [
+            {"id": source.id, "title": source.title, "url": source.url} for source in sources
+        ],
+    }
+    if diagnosis is not None and diagnosis.state_checks:
+        rpc_source = sources[-1].id
+        for check in context["diagnosis"]["state_checks"]:
+            check["source"] = rpc_source
+            check.pop("endpoint", None)
+    return context
+
+
+def _drop_empty(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {k: _drop_empty(v) for k, v in value.items() if v not in ([], {}, None)}
+    if isinstance(value, list):
+        return [_drop_empty(item) for item in value]
+    return value

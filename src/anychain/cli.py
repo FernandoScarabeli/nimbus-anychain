@@ -1,20 +1,24 @@
-"""Command-line entry point: ``anychain explain <tx-hash>``."""
+"""Command-line entry point.
+
+anychain explain <tx-hash> [--network config/x.yaml] [--question "..."] [--no-llm]
+anychain chat <tx-hash>       # interactive follow-up questions about one transaction
+"""
 
 from __future__ import annotations
 
 import argparse
-import json
-import logging
 import os
 import sys
 
 from dotenv import load_dotenv
 
+from anychain.assistant import Answer, Assistant, Conversation, Report
 from anychain.config import ConfigError, load_network_config
 from anychain.context import ChainContext
-from anychain.diagnosis import diagnose
 from anychain.errors import AnychainError
-from anychain.explainer import TransactionExplainer
+from anychain.llm.base import LLMClient, LLMError
+from anychain.llm.factory import llm_from_env
+from anychain.observability import setup_logging
 from anychain.render import render_diagnosis, render_facts
 
 DEFAULT_NETWORK = "config/ethereum.yaml"
@@ -22,43 +26,113 @@ DEFAULT_NETWORK = "config/ethereum.yaml"
 
 def main(argv: list[str] | None = None) -> int:
     load_dotenv()
-    parser = argparse.ArgumentParser(prog="anychain", description=__doc__)
-    commands = parser.add_subparsers(dest="command", required=True)
-    explain = commands.add_parser("explain", help="explain a transaction")
-    explain.add_argument("tx_hash")
-    explain.add_argument(
-        "--network",
-        default=os.environ.get("ANYCHAIN_NETWORK", DEFAULT_NETWORK),
-        help="network config file (default: $ANYCHAIN_NETWORK or %(default)s)",
-    )
-    explain.add_argument("--json", action="store_true", help="print the structured facts as JSON")
-    explain.add_argument("-v", "--verbose", action="store_true", help="log every request")
-    args = parser.parse_args(argv)
-
-    logging.basicConfig(
-        level=logging.INFO if args.verbose else logging.WARNING,
-        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
-        stream=sys.stderr,
-    )
+    args = _parser().parse_args(argv)
+    setup_logging(verbose=args.verbose)
     try:
-        config = load_network_config(args.network)
-        context = ChainContext.build(config)
-        facts = TransactionExplainer(context).explain(args.tx_hash)
-        diagnosis = diagnose(facts, context.rpc, context.explorer)
+        conversation = _analyze(args)
     except (ConfigError, AnychainError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+
+    report = conversation.report
     if args.json:
-        payload = {
-            "facts": facts.model_dump(mode="json"),
-            "diagnosis": diagnosis.model_dump(mode="json") if diagnosis else None,
-        }
-        print(json.dumps(payload, indent=2))
-    else:
-        print(render_facts(facts))
-        if diagnosis:
-            print("\n" + render_diagnosis(diagnosis))
+        print(report.model_dump_json(indent=2))
+        return 0
+    print(_render_report(report, show_facts=args.facts or report.answer is None))
+    if args.trace:
+        print(_render_trace(report))
+    if args.command == "chat":
+        _chat_loop(conversation)
     return 0
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="anychain", description="Explain EVM transactions.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name, help_text in (
+        ("explain", "explain one transaction"),
+        ("chat", "explain a transaction, then answer follow-up questions"),
+    ):
+        command = commands.add_parser(name, help=help_text)
+        command.add_argument("tx_hash")
+        command.add_argument(
+            "--network",
+            default=os.environ.get("ANYCHAIN_NETWORK", DEFAULT_NETWORK),
+            help="network config file (default: $ANYCHAIN_NETWORK or %(default)s)",
+        )
+        command.add_argument("--question", help="ask something specific instead of a summary")
+        command.add_argument("--language", default=os.environ.get("ANYCHAIN_LANGUAGE", "English"))
+        command.add_argument("--no-llm", action="store_true", help="deterministic report only")
+        command.add_argument("--facts", action="store_true", help="also print the raw facts")
+        command.add_argument("--trace", action="store_true", help="print every step taken")
+        command.add_argument("--json", action="store_true", help="print the full report as JSON")
+        command.add_argument("-v", "--verbose", action="store_true", help="log to stderr")
+    return parser
+
+
+def _analyze(args: argparse.Namespace) -> Conversation:
+    config = load_network_config(args.network)
+    llm: LLMClient | None = None if args.no_llm else llm_from_env()
+    assistant = Assistant(ChainContext.build(config), llm, language=args.language)
+    return assistant.analyze(args.tx_hash, args.question)
+
+
+def _render_report(report: Report, show_facts: bool) -> str:
+    parts = []
+    if show_facts:
+        parts.append(render_facts(report.facts))
+        if report.diagnosis:
+            parts.append(render_diagnosis(report.diagnosis))
+    if report.answer:
+        parts.append(_render_answer(report.answer, report))
+    if report.llm_error:
+        parts.append(f"[AI explanation unavailable] {report.llm_error}")
+    return "\n\n".join(parts)
+
+
+def _render_answer(answer: Answer, report: Report) -> str:
+    cited = [source for source in report.sources if source.id in answer.check.citations]
+    lines = [answer.text, "", "Sources:"]
+    lines += [f"  [{source.id}] {source.title}: {source.url}" for source in cited or report.sources]
+    for warning in answer.check.warnings:
+        lines.append(f"  ! {warning}")
+    lines.append(
+        f"({answer.provider}/{answer.model}, {answer.input_tokens or '?'} in / "
+        f"{answer.output_tokens or '?'} out tokens, {answer.duration_ms or 0:.0f} ms)"
+    )
+    return "\n".join(lines)
+
+
+def _render_trace(report: Report) -> str:
+    lines = [f"\nTrace ({len(report.trace)} steps, {report.duration_ms:.0f} ms total):"]
+    for event in report.trace:
+        details = event.details
+        status = details.get("status") or details.get("error") or ""
+        took = f"{details['duration_ms']:.0f} ms" if "duration_ms" in details else ""
+        lines.append(
+            f"  +{event.at_ms:>7.0f} ms  {event.event:<15} {status!s:<5} {took:>8}  "
+            f"{details.get('url') or event.message}"
+        )
+    return "\n".join(lines)
+
+
+def _chat_loop(conversation: Conversation) -> None:
+    if conversation.assistant.llm is None:
+        return
+    print("\nAsk follow-up questions (empty line to quit).")
+    while True:
+        try:
+            question = input("> ").strip()
+        except (EOFError, KeyboardInterrupt):
+            break
+        if not question:
+            break
+        try:
+            answer = conversation.ask(question)
+        except LLMError as exc:
+            print(f"error: {exc}")
+            continue
+        print(_render_answer(answer, conversation.report) + "\n")
 
 
 if __name__ == "__main__":

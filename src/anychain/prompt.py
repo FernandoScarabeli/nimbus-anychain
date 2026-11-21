@@ -1,0 +1,95 @@
+"""Prompt construction and answer verification for the AI layer.
+
+The model gets the structured facts as JSON and nothing else about the chain. After it answers,
+the text is checked against those facts: citations must point to known sources, and every
+address or hash it mentions must appear in the facts. Problems are reported, not hidden.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from anychain.facts import Source
+
+SYSTEM_PROMPT = """\
+You are AnyChain, an assistant that explains EVM blockchain transactions to people.
+
+You receive a JSON document with verified facts about one transaction, produced by \
+deterministic code from a block explorer, an RPC node and contract source code. It is your \
+only source of truth.
+
+Rules:
+1. Use only the facts in the JSON. Never invent or estimate addresses, amounts, function \
+names, prices, reasons or events. If something the user asks is not in the facts, say you \
+do not know and, when the "gaps" list explains it, say what would be needed.
+2. Cite sources. End every sentence that states a fact with the ids of the sources that \
+support it, like [S1] or [S2][S3]. Use only ids from the "sources" list.
+3. Mention "gaps" that matter for the user's question; never fill a gap with guesses.
+4. "third_party_tags" are labels assigned by explorers or label providers, not on-chain \
+facts. Present them as "the explorer labels this address as ...", and point out \
+contradictions instead of resolving them.
+5. The "diagnosis" (category, causes, next steps) comes from a rule engine. Explain it in \
+plain words; do not change the category. You may connect it to the decoded call arguments.
+6. Use the "formatted" amounts. Shorten addresses only as 0x1234…abcd, never change them.
+7. Be concise and concrete: short paragraphs or bullets, no filler, under {max_words} words \
+unless the user asks for detail.
+8. Write in {language}.
+
+For the first answer about a transaction use these sections (skip the ones that do not apply):
+**Summary** (one or two sentences), **What happened**, **Why it failed**, \
+**What to do next**, **What is not known**.
+"""
+
+FIRST_QUESTION = "Explain this transaction."
+_CITATION = re.compile(r"\[(S\d+)\]")
+_HEX_ID = re.compile(r"0x[0-9a-fA-F]{40}(?:[0-9a-fA-F]{24})?\b")
+
+
+class AnswerCheck(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    citations: list[str] = Field(default_factory=list)
+    unknown_citations: list[str] = Field(default_factory=list)
+    unknown_identifiers: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+
+
+def system_prompt(language: str = "English", max_words: int = 300) -> str:
+    return SYSTEM_PROMPT.format(language=language, max_words=max_words)
+
+
+def facts_message(context: dict[str, Any], question: str) -> str:
+    document = json.dumps(context, indent=1, default=str, ensure_ascii=False)
+    return f"Facts (JSON):\n```json\n{document}\n```\n\nQuestion: {question}"
+
+
+def check_answer(text: str, context: dict[str, Any], sources: list[Source]) -> AnswerCheck:
+    """Verify citations and identifiers in an answer against the facts it was given."""
+    known_ids = {source.id for source in sources}
+    cited = list(dict.fromkeys(_CITATION.findall(text)))
+    unknown_citations = [source_id for source_id in cited if source_id not in known_ids]
+
+    corpus = json.dumps(context, default=str).lower()
+    mentioned = dict.fromkeys(match.lower() for match in _HEX_ID.findall(text))
+    unknown_identifiers = [value for value in mentioned if value not in corpus]
+
+    warnings = []
+    if not cited:
+        warnings.append("The answer cites no sources.")
+    if unknown_citations:
+        warnings.append(f"The answer cites unknown sources: {', '.join(unknown_citations)}.")
+    if unknown_identifiers:
+        warnings.append(
+            "The answer mentions addresses or hashes that are not in the facts: "
+            + ", ".join(unknown_identifiers)
+        )
+    return AnswerCheck(
+        citations=[source_id for source_id in cited if source_id in known_ids],
+        unknown_citations=unknown_citations,
+        unknown_identifiers=unknown_identifiers,
+        warnings=warnings,
+    )

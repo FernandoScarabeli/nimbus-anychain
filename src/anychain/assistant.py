@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -17,6 +18,7 @@ from anychain.context import ChainContext
 from anychain.diagnosis import Diagnosis, diagnose
 from anychain.explainer import TransactionExplainer
 from anychain.facts import Source, SourceKind, TransactionFacts
+from anychain.gas import GasNote, gas_notes
 from anychain.grounding import Grounder, Grounding
 from anychain.llm.base import LLMClient, LLMError, Message
 from anychain.observability import TraceEvent, capture_trace
@@ -28,6 +30,7 @@ from anychain.prompt import (
     facts_message,
     system_prompt,
 )
+from anychain.triage import DEFAULT_MODE, TriageQuestion, apply_answers, triage_questions
 
 log = logging.getLogger(__name__)
 
@@ -52,7 +55,11 @@ class Report(BaseModel):
     facts: TransactionFacts
     diagnosis: Diagnosis | None
     grounding: Grounding
+    gas_notes: list[GasNote] = Field(default_factory=list)
     sources: list[Source]
+    triage: list[TriageQuestion] = Field(default_factory=list)
+    mode: str = DEFAULT_MODE
+    user_context: dict[str, str] = Field(default_factory=dict)
     answer: Answer | None = None
     llm_error: str | None = None
     trace: list[TraceEvent] = Field(default_factory=list)
@@ -71,6 +78,14 @@ class Conversation:
     def ask(self, question: str) -> Answer:
         return self.assistant.answer(self, question)
 
+    def apply_triage(self, answers: dict[str, str], mode: str | None = None) -> None:
+        """Record the user's triage answers (and chosen mode) before the first explanation."""
+        context, chosen = apply_answers(self.report.triage, answers)
+        mode = chosen or mode or self.report.mode
+        if context:
+            self.llm_context["user_context"] = context
+        self.report = self.report.model_copy(update={"user_context": context, "mode": mode})
+
 
 class Assistant:
     def __init__(
@@ -81,13 +96,25 @@ class Assistant:
     ) -> None:
         self.ctx = context
         self.llm = llm
-        self._system = system_prompt(language)
+        self.language = language
 
-    def analyze(self, tx_hash: str, question: str | None = None) -> Conversation:
-        """Facts, diagnosis, grounding and the first explanation, with a trace of every step."""
+    def analyze(
+        self,
+        tx_hash: str,
+        question: str | None = None,
+        mode: str = DEFAULT_MODE,
+        triage: Callable[[list[TriageQuestion]], dict[str, str]] | None = None,
+    ) -> Conversation:
+        """Facts, diagnosis, grounding and the first explanation, with a trace of every step.
+
+        ``triage`` is called with the triage questions before the LLM concludes; it returns
+        the chosen option id per question (an empty dict skips the triage).
+        """
         started = time.perf_counter()
         with capture_trace() as trace:
-            conversation = self.prepare(tx_hash)
+            conversation = self.prepare(tx_hash, mode)
+            if triage is not None and self.llm is not None:
+                conversation.apply_triage(triage(conversation.report.triage))
             self.explain(conversation, question)
         conversation.report = conversation.report.model_copy(
             update={
@@ -97,7 +124,7 @@ class Assistant:
         )
         return conversation
 
-    def prepare(self, tx_hash: str) -> Conversation:
+    def prepare(self, tx_hash: str, mode: str = DEFAULT_MODE) -> Conversation:
         """The deterministic part: facts, rule-based diagnosis and repository grounding."""
         started = time.perf_counter()
         log.info("analysis started for %s", tx_hash, extra={"event": "analysis_start"})
@@ -107,16 +134,21 @@ class Assistant:
         diagnosis = diagnose(facts, self.ctx.rpc, self.ctx.explorer)
         _stage("grounding", "locating the contract source code")
         grounding = Grounder(self.ctx.repositories).ground(facts, self._contract_names(facts))
+        notes = gas_notes(facts, grounding)
         sources = _all_sources(facts, diagnosis, grounding)
         report = Report(
             facts=facts,
             diagnosis=diagnosis,
             grounding=grounding,
+            gas_notes=notes,
             sources=sources,
+            triage=triage_questions(facts),
+            mode=mode,
             duration_ms=round((time.perf_counter() - started) * 1000, 1),
         )
         log.info("facts ready", extra={"event": "facts_ready"})
-        return Conversation(self, report, build_llm_context(facts, diagnosis, sources, grounding))
+        context = build_llm_context(facts, diagnosis, sources, grounding, notes)
+        return Conversation(self, report, context)
 
     def explain(self, conversation: Conversation, question: str | None = None) -> None:
         """First LLM answer. Failures are recorded on the report instead of raised."""
@@ -151,7 +183,8 @@ class Assistant:
         first = not conversation.messages
         content = facts_message(conversation.llm_context, question) if first else question
         pending = [*conversation.messages, Message("user", content)]
-        completion = self.llm.complete(self._system, pending)
+        system = system_prompt(self.language, mode=conversation.report.mode)
+        completion = self.llm.complete(system, pending)
         sources = conversation.report.sources
         check = check_answer(completion.text, conversation.llm_context, sources)
         if not check.citations:
@@ -162,7 +195,7 @@ class Assistant:
                 Message("assistant", completion.text),
                 Message("user", CITATION_REMINDER),
             ]
-            second = self.llm.complete(self._system, retry)
+            second = self.llm.complete(system, retry)
             second_check = check_answer(second.text, conversation.llm_context, sources)
             if second_check.citations:
                 completion, check = second, second_check
@@ -230,6 +263,7 @@ def build_llm_context(
     diagnosis: Diagnosis | None,
     sources: list[Source],
     grounding: Grounding | None = None,
+    notes: list[GasNote] | None = None,
 ) -> dict[str, Any]:
     """The JSON the model sees: facts, diagnosis, quoted source code and the source list."""
     transaction = facts.model_dump(mode="json", exclude={"sources"}, exclude_none=True)
@@ -270,6 +304,16 @@ def build_llm_context(
         ]
         if grounding.gaps:
             context["source_code_gaps"] = [gap.detail for gap in grounding.gaps]
+    if notes:
+        context["gas_notes"] = [
+            {
+                "title": note.title,
+                "detail": note.detail,
+                "applies_to": note.audience,
+                "sources": note.sources or [_source_id(sources, note.url) or note.url],
+            }
+            for note in notes
+        ]
     cleaned: dict[str, Any] = _drop_empty(context)
     return cleaned
 

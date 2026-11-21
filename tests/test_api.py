@@ -35,7 +35,8 @@ def test_analysis_then_follow_up_question(
     assert analysis["report"]["answer"]["check"]["citations"] == ["S1"]
     stages = [
         event["details"]["stage"]
-        for event in analysis["trace"][0]["events"]
+        for segment in analysis["trace"]
+        for event in segment["events"]
         if event["event"] == "stage"
     ]
     assert stages == ["facts", "diagnosis", "grounding", "explanation"]
@@ -43,7 +44,8 @@ def test_analysis_then_follow_up_question(
     asked = api.post(f"/api/analyses/{analysis['id']}/questions", json={"question": "Retry?"})
     question = asked.json()["questions"][0]
     assert question["status"] == "done" and question["answer"]["text"].startswith("No, retry")
-    assert [segment["label"] for segment in asked.json()["trace"]] == ["Analysis", "Question 1"]
+    labels = [segment["label"] for segment in asked.json()["trace"]]
+    assert labels == ["Analysis", "Explanation", "Question 1"]
 
 
 @pytest.mark.parametrize("case", ["t1_eth_transfer"])
@@ -106,3 +108,28 @@ def test_question_is_queued_while_the_explanation_is_written(
     while question.status != QuestionStatus.DONE and time.time() < deadline:
         time.sleep(0.01)
     assert question.answer is not None and question.answer.text == "The recipient [S1]."
+
+
+@pytest.mark.parametrize("case", ["f2_custom_error_proxy"])
+def test_triage_pauses_before_the_explanation(
+    case: str, ethereum: NetworkConfig, http: HttpClient
+) -> None:
+    llm = FakeLLM(["Already filled [S1]."])
+    api = client(ethereum, http, llm)
+    analysis = api.post(
+        "/api/analyses",
+        json={"tx_hash": CASES[case], "network": "ethereum", "triage": True},
+    ).json()
+    assert analysis["phase"] == "triage" and not llm.calls
+    questions = {q["id"]: q for q in analysis["report"]["triage"]}
+    assert [o["id"] for o in questions["goal"]["options"]] == ["why", "fix", "cost"]
+
+    answers = {"role": "sender", "goal": "fix", "mode": "auditor", "bogus": "x"}
+    done = api.post(f"/api/analyses/{analysis['id']}/triage", json={"answers": answers}).json()
+    assert done["phase"] == "done" and done["mode"] == "auditor"
+    system, messages = llm.calls[0]
+    assert "Mode: auditor" in system
+    assert '"user_context"' in messages[0].content
+    assert "Know how to make it work" in messages[0].content
+    again = api.post(f"/api/analyses/{analysis['id']}/triage", json={"answers": {}})
+    assert again.status_code == 409

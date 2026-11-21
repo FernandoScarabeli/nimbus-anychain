@@ -45,6 +45,15 @@ worth checking.
 8. Be concise and concrete: short paragraphs or bullets, no filler, under {max_words} words \
 unless the user asks for detail.
 9. Write in {language}.
+10. "related" lists the sender's transactions just before and after this one. If a later one \
+with "same_call": true succeeded, say the sender retried successfully (cite it); an approve \
+right before a call usually prepared it. Do not speculate about unrelated ones.
+11. "gas_notes" are rule-based suggestions to pay less gas. Mention the relevant ones in \
+**What to do next** (or when asked); never invent savings that are not in them.
+12. "user_context", when present, holds the user's own answers to triage questions (who they \
+are, what they need). Answer their need first and adapt the next steps to their role.
+
+{mode}
 
 For the first answer about a transaction use these sections: **Summary** (one or two \
 sentences), **What happened**, **Why it failed** (only if the status is "failed"; omit it \
@@ -71,8 +80,27 @@ class AnswerCheck(BaseModel):
     warnings: list[str] = Field(default_factory=list)
 
 
-def system_prompt(language: str = "English", max_words: int = 300) -> str:
-    return SYSTEM_PROMPT.format(language=language, max_words=max_words)
+MODE_INSTRUCTIONS = {
+    "support": "Mode: support. The reader is not technical (a user or a support agent). Use "
+    "plain language and explain any unavoidable term in a few words. Focus on what happened "
+    "to their funds and the concrete next step. Mention code only to say, in words, which "
+    "check failed.",
+    "developer": "Mode: developer. The reader is a developer. Be technical: name the function, "
+    "the decoded arguments that matter, the exact revert site and condition from "
+    '"source_code", and how to fix the call (parameters, approvals, gas). Add a **Gas** '
+    'section when "gas_notes" is not empty.',
+    "auditor": "Mode: auditor. The reader reviews security. Add a **Security review** section "
+    'before **What to do next**: go through "security_notes", proxy/upgradeability, access '
+    "control, external calls and anything unusual in the call or events, quoting the code "
+    "lines involved with their source ids, and say plainly what could not be verified. These "
+    "are leads for a review, not audit findings.",
+}
+
+
+def system_prompt(language: str = "English", max_words: int = 300, mode: str = "support") -> str:
+    instructions = MODE_INSTRUCTIONS.get(mode, MODE_INSTRUCTIONS["support"])
+    words = max_words + (150 if mode == "auditor" else 0)
+    return SYSTEM_PROMPT.format(language=language, max_words=words, mode=instructions)
 
 
 def facts_message(context: dict[str, Any], question: str) -> str:

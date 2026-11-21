@@ -3,6 +3,7 @@
 POST /api/analyses                    start an analysis of a transaction hash on a network
 GET  /api/analyses/{id}               current state: phase, report, answers, trace
 POST /api/analyses/{id}/questions     ask a follow-up question about the same transaction
+POST /api/analyses/{id}/triage        answer the triage questions (or skip them) to continue
 GET  /api/networks                    networks available in the config directory
 """
 
@@ -39,6 +40,13 @@ class AnalysisRequest(BaseModel):
     tx_hash: Annotated[str, StringConstraints(pattern=TX_HASH_PATTERN)]
     network: str
     language: Literal["en", "pt"] = "en"
+    mode: Literal["support", "developer", "auditor"] = "support"
+    # Pause after the facts and ask the triage questions before the LLM concludes.
+    triage: bool = False
+
+
+class TriageAnswers(BaseModel):
+    answers: dict[str, str] = Field(default_factory=dict)
 
 
 class QuestionRequest(BaseModel):
@@ -110,7 +118,13 @@ def create_app(
     def start_analysis(request: AnalysisRequest) -> dict[str, Any]:
         if request.network not in networks:
             raise HTTPException(404, f"unknown network {request.network!r}")
-        analysis = analyses.start(request.network, request.tx_hash.strip(), request.language)
+        analysis = analyses.start(
+            request.network,
+            request.tx_hash.strip(),
+            request.language,
+            request.mode,
+            request.triage,
+        )
         return snapshot(analysis)
 
     @app.get("/api/analyses/{analysis_id}")
@@ -118,6 +132,17 @@ def create_app(
         analysis = analyses.get(analysis_id)
         if analysis is None:
             raise HTTPException(404, "analysis not found")
+        return snapshot(analysis)
+
+    @app.post("/api/analyses/{analysis_id}/triage", status_code=202)
+    def triage(analysis_id: str, request: TriageAnswers) -> dict[str, Any]:
+        analysis = analyses.get(analysis_id)
+        if analysis is None:
+            raise HTTPException(404, "analysis not found")
+        try:
+            analyses.answer_triage(analysis, request.answers)
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from exc
         return snapshot(analysis)
 
     @app.post("/api/analyses/{analysis_id}/questions", status_code=202)

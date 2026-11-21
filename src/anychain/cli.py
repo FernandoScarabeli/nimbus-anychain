@@ -1,6 +1,7 @@
 """Command-line entry point.
 
-anychain explain <tx-hash> [--network config/x.yaml] [--question "..."] [--no-llm]
+anychain explain <tx-hash> [--network config/x.yaml] [--mode support|developer|auditor]
+                 [--triage] [--question "..."] [--no-llm]
 anychain chat <tx-hash>       # interactive follow-up questions about one transaction
 anychain serve [--port 8000]  # local API and web page
 """
@@ -20,7 +21,14 @@ from anychain.errors import AnychainError
 from anychain.llm.base import LLMClient, LLMError
 from anychain.llm.factory import llm_from_env
 from anychain.observability import setup_logging
-from anychain.render import render_diagnosis, render_facts, render_grounding
+from anychain.render import (
+    render_diagnosis,
+    render_facts,
+    render_gas,
+    render_grounding,
+    render_related,
+)
+from anychain.triage import DEFAULT_MODE, MODES, TriageQuestion
 
 DEFAULT_NETWORK = "config/ethereum.yaml"
 
@@ -65,6 +73,15 @@ def _parser() -> argparse.ArgumentParser:
         )
         command.add_argument("--question", help="ask something specific instead of a summary")
         command.add_argument("--language", default=os.environ.get("ANYCHAIN_LANGUAGE", "English"))
+        command.add_argument(
+            "--mode",
+            choices=MODES,
+            default=DEFAULT_MODE,
+            help="audience of the explanation (default: %(default)s)",
+        )
+        command.add_argument(
+            "--triage", action="store_true", help="answer a few questions before the explanation"
+        )
         command.add_argument("--no-llm", action="store_true", help="deterministic report only")
         command.add_argument("--facts", action="store_true", help="also print the raw facts")
         command.add_argument("--trace", action="store_true", help="print every step taken")
@@ -96,7 +113,25 @@ def _analyze(args: argparse.Namespace) -> Conversation:
     config = load_network_config(args.network)
     llm: LLMClient | None = None if args.no_llm else llm_from_env()
     assistant = Assistant(ChainContext.build(config), llm, language=args.language)
-    return assistant.analyze(args.tx_hash, args.question)
+    triage = _ask_triage if args.triage else None
+    return assistant.analyze(args.tx_hash, args.question, args.mode, triage)
+
+
+def _ask_triage(questions: list[TriageQuestion]) -> dict[str, str]:
+    """Ask the triage questions on the terminal; an empty answer skips a question."""
+    answers = {}
+    print("A few questions before the explanation (Enter to skip):", file=sys.stderr)
+    for question in questions:
+        print(f"\n{question.question}", file=sys.stderr)
+        for number, option in enumerate(question.options, start=1):
+            print(f"  {number}. {option.label}", file=sys.stderr)
+        try:
+            choice = input("> ").strip()
+        except EOFError:
+            break
+        if choice.isdigit() and 1 <= int(choice) <= len(question.options):
+            answers[question.id] = question.options[int(choice) - 1].id
+    return answers
 
 
 def _render_report(report: Report, show_facts: bool) -> str:
@@ -105,9 +140,12 @@ def _render_report(report: Report, show_facts: bool) -> str:
         parts.append(render_facts(report.facts))
         if report.diagnosis:
             parts.append(render_diagnosis(report.diagnosis))
-        grounding_text = render_grounding(report.grounding)
-        if grounding_text:
-            parts.append(grounding_text)
+        extras = (
+            render_grounding(report.grounding),
+            render_related(report.facts),
+            render_gas(report.gas_notes),
+        )
+        parts.extend(text for text in extras if text)
     if report.answer:
         parts.append(_render_answer(report.answer, report))
     if report.llm_error:

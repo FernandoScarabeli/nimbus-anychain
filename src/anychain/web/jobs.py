@@ -24,6 +24,7 @@ from anychain.assistant import Answer, Assistant, Conversation
 from anychain.errors import AnychainError
 from anychain.llm.base import LLMError
 from anychain.observability import Trace, capture_trace
+from anychain.triage import DEFAULT_MODE
 
 log = logging.getLogger(__name__)
 
@@ -34,6 +35,7 @@ Submit = Callable[[Callable[[], None]], object]
 
 class Phase(StrEnum):
     ANALYZING = "analyzing"  # deterministic report in progress
+    TRIAGE = "triage"  # report ready, waiting for the user's answers to the triage questions
     EXPLAINING = "explaining"  # report ready, LLM writing the first explanation
     DONE = "done"
     FAILED = "failed"
@@ -63,12 +65,15 @@ class Analysis:
     network: str
     tx_hash: str
     language: str = "en"
+    mode: str = DEFAULT_MODE
+    triage: bool = False
     created: float = field(default_factory=time.time)
     phase: Phase = Phase.ANALYZING
     phase_started: float = field(default_factory=time.time)
     error: str | None = None
     conversation: Conversation | None = None
     trace: Trace | None = None
+    explanation_trace: Trace | None = None
     questions: list[Question] = field(default_factory=list)
     finished: float | None = None
     explained: threading.Event = field(default_factory=threading.Event)
@@ -99,9 +104,21 @@ class AnalysisStore:
         with self._lock:
             return self._analyses.get(analysis_id)
 
-    def start(self, network: str, tx_hash: str, language: str = "en") -> Analysis:
+    def start(
+        self,
+        network: str,
+        tx_hash: str,
+        language: str = "en",
+        mode: str = DEFAULT_MODE,
+        triage: bool = False,
+    ) -> Analysis:
         analysis = Analysis(
-            id=uuid.uuid4().hex[:12], network=network, tx_hash=tx_hash, language=language
+            id=uuid.uuid4().hex[:12],
+            network=network,
+            tx_hash=tx_hash,
+            language=language,
+            mode=mode,
+            triage=triage,
         )
         with self._lock:
             self._analyses[analysis.id] = analysis
@@ -118,24 +135,50 @@ class AnalysisStore:
         self._submit(lambda: self._answer(analysis, question))
         return question
 
+    def answer_triage(self, analysis: Analysis, answers: dict[str, str]) -> None:
+        """Resume an analysis paused for triage. Empty answers mean the user skipped it."""
+        conversation = analysis.conversation
+        if analysis.phase is not Phase.TRIAGE or conversation is None:
+            raise ValueError("this analysis is not waiting for triage answers")
+        conversation.apply_triage(answers)
+        analysis.set_phase(Phase.EXPLAINING)
+        self._submit(lambda: self._explain(analysis))
+
     def _run(self, analysis: Analysis) -> None:
         try:
             assistant = self._assistant_for(analysis.network, analysis.language)
             with capture_trace() as trace:
                 analysis.trace = trace
-                conversation = assistant.prepare(analysis.tx_hash)
+                conversation = assistant.prepare(analysis.tx_hash, analysis.mode)
                 analysis.conversation = conversation
-                analysis.set_phase(Phase.EXPLAINING)
-                with analysis.lock:
-                    assistant.explain(conversation)
-            analysis.set_phase(Phase.DONE)
+            if analysis.triage and assistant.llm is not None:
+                analysis.set_phase(Phase.TRIAGE)
+                return
+            analysis.set_phase(Phase.EXPLAINING)
+            self._explain(analysis)
         except (AnychainError, ValueError) as exc:
-            analysis.error = str(exc)
-            analysis.set_phase(Phase.FAILED)
+            self._fail(analysis, str(exc))
         except Exception as exc:  # the worker must never die silently
             log.exception("analysis %s crashed", analysis.id, extra={"event": "api_error"})
-            analysis.error = f"Unexpected error: {exc}"
-            analysis.set_phase(Phase.FAILED)
+            self._fail(analysis, f"Unexpected error: {exc}")
+
+    def _explain(self, analysis: Analysis) -> None:
+        conversation = analysis.conversation
+        assert conversation is not None
+        try:
+            with capture_trace() as trace:
+                analysis.explanation_trace = trace
+                with analysis.lock:
+                    conversation.assistant.explain(conversation)
+            analysis.set_phase(Phase.DONE)
+        except Exception as exc:
+            log.exception("explanation crashed", extra={"event": "api_error"})
+            self._fail(analysis, f"Unexpected error: {exc}")
+
+    @staticmethod
+    def _fail(analysis: Analysis, message: str) -> None:
+        analysis.error = message
+        analysis.set_phase(Phase.FAILED)
 
     def _answer(self, analysis: Analysis, question: Question) -> None:
         analysis.explained.wait()
@@ -170,6 +213,8 @@ def snapshot(analysis: Analysis) -> dict[str, Any]:
     trace = []
     if analysis.trace is not None:
         trace.append(_trace_segment("Analysis", analysis.trace))
+    if analysis.explanation_trace is not None:
+        trace.append(_trace_segment("Explanation", analysis.explanation_trace))
     for question in analysis.questions:
         if question.trace is not None:
             trace.append(_trace_segment(f"Question {question.id}", question.trace))
@@ -178,6 +223,7 @@ def snapshot(analysis: Analysis) -> dict[str, Any]:
         "network": analysis.network,
         "tx_hash": analysis.tx_hash,
         "language": analysis.language,
+        "mode": conversation.report.mode if conversation else analysis.mode,
         "phase": analysis.phase.value,
         "phase_elapsed_ms": _ms(now - analysis.phase_started),
         "elapsed_ms": _ms((analysis.finished or now) - analysis.created),

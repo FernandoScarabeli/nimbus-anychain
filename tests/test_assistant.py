@@ -137,3 +137,22 @@ def test_uncited_answer_gets_one_rewrite(
     assert report.answer is not None and report.answer.text == "50 USDC were sent [S1]."
     assert len(llm.calls) == 2
     assert "no source citations" in llm.calls[1][1][-1].content
+
+
+@pytest.mark.parametrize("case", ["f1_slippage"])
+def test_related_transactions_and_gas_notes(
+    case: str, ethereum: NetworkConfig, http: HttpClient
+) -> None:
+    report = assistant(ethereum, http, None).analyze(CASES[case]).report
+    related = report.facts.related
+    assert any(r.position == "after" and r.same_call and r.status == "success" for r in related)
+    titles = [note.title for note in report.gas_notes]
+    assert "Simulate before sending" in titles
+    assert "Separate approval transaction" in titles  # approve of path[0] right before
+    assert all(r.nonce != report.facts.nonce for r in related)
+
+
+def test_modes_change_the_system_prompt() -> None:
+    assert "Mode: support" in system_prompt()
+    assert "Security review" in system_prompt(mode="auditor")
+    assert "Mode: developer" in system_prompt(mode="developer")

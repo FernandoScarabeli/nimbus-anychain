@@ -1,14 +1,1015 @@
 {
+ "GET https://eth.blockscout.com/api/v2/smart-contracts/0xd9e1ce17f2641f24ae83637ab66a2cca9c378b9f": {
+  "status": 200,
+  "body": {
+   "is_partially_verified": true,
+   "is_changed_bytecode": false,
+   "abi": [
+    {
+     "inputs": [
+      {
+       "internalType": "address",
+       "name": "_factory",
+       "type": "address"
+      },
+      {
+       "internalType": "address",
+       "name": "_WETH",
+       "type": "address"
+      }
+     ],
+     "stateMutability": "nonpayable",
+     "type": "constructor"
+    },
+    {
+     "inputs": [],
+     "name": "WETH",
+     "outputs": [
+      {
+       "internalType": "address",
+       "name": "",
+       "type": "address"
+      }
+     ],
+     "stateMutability": "view",
+     "type": "function"
+    },
+    {
+     "inputs": [
+      {
+       "internalType": "address",
+       "name": "tokenA",
+       "type": "address"
+      },
+      {
+       "internalType": "address",
+       "name": "tokenB",
+       "type": "address"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountADesired",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountBDesired",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountAMin",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountBMin",
+       "type": "uint256"
+      },
+      {
+       "internalType": "address",
+       "name": "to",
+       "type": "address"
+      },
+      {
+       "internalType": "uint256",
+       "name": "deadline",
+       "type": "uint256"
+      }
+     ],
+     "name": "addLiquidity",
+     "outputs": [
+      {
+       "internalType": "uint256",
+       "name": "amountA",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountB",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "liquidity",
+       "type": "uint256"
+      }
+     ],
+     "stateMutability": "nonpayable",
+     "type": "function"
+    },
+    {
+     "inputs": [
+      {
+       "internalType": "address",
+       "name": "token",
+       "type": "address"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountTokenDesired",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountTokenMin",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountETHMin",
+       "type": "uint256"
+      },
+      {
+       "internalType": "address",
+       "name": "to",
+       "type": "address"
+      },
+      {
+       "internalType": "uint256",
+       "name": "deadline",
+       "type": "uint256"
+      }
+     ],
+     "name": "addLiquidityETH",
+     "outputs": [
+      {
+       "internalType": "uint256",
+       "name": "amountToken",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountETH",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "liquidity",
+       "type": "uint256"
+      }
+     ],
+     "stateMutability": "payable",
+     "type": "function"
+    },
+    {
+     "inputs": [],
+     "name": "factory",
+     "outputs": [
+      {
+       "internalType": "address",
+       "name": "",
+       "type": "address"
+      }
+     ],
+     "stateMutability": "view",
+     "type": "function"
+    },
+    {
+     "inputs": [
+      {
+       "internalType": "uint256",
+       "name": "amountOut",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "reserveIn",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "reserveOut",
+       "type": "uint256"
+      }
+     ],
+     "name": "getAmountIn",
+     "outputs": [
+      {
+       "internalType": "uint256",
+       "name": "amountIn",
+       "type": "uint256"
+      }
+     ],
+     "stateMutability": "pure",
+     "type": "function"
+    },
+    {
+     "inputs": [
+      {
+       "internalType": "uint256",
+       "name": "amountIn",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "reserveIn",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "reserveOut",
+       "type": "uint256"
+      }
+     ],
+     "name": "getAmountOut",
+     "outputs": [
+      {
+       "internalType": "uint256",
+       "name": "amountOut",
+       "type": "uint256"
+      }
+     ],
+     "stateMutability": "pure",
+     "type": "function"
+    },
+    {
+     "inputs": [
+      {
+       "internalType": "uint256",
+       "name": "amountOut",
+       "type": "uint256"
+      },
+      {
+       "internalType": "address[]",
+       "name": "path",
+       "type": "address[]"
+      }
+     ],
+     "name": "getAmountsIn",
+     "outputs": [
+      {
+       "internalType": "uint256[]",
+       "name": "amounts",
+       "type": "uint256[]"
+      }
+     ],
+     "stateMutability": "view",
+     "type": "function"
+    },
+    {
+     "inputs": [
+      {
+       "internalType": "uint256",
+       "name": "amountIn",
+       "type": "uint256"
+      },
+      {
+       "internalType": "address[]",
+       "name": "path",
+       "type": "address[]"
+      }
+     ],
+     "name": "getAmountsOut",
+     "outputs": [
+      {
+       "internalType": "uint256[]",
+       "name": "amounts",
+       "type": "uint256[]"
+      }
+     ],
+     "stateMutability": "view",
+     "type": "function"
+    },
+    {
+     "inputs": [
+      {
+       "internalType": "uint256",
+       "name": "amountA",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "reserveA",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "reserveB",
+       "type": "uint256"
+      }
+     ],
+     "name": "quote",
+     "outputs": [
+      {
+       "internalType": "uint256",
+       "name": "amountB",
+       "type": "uint256"
+      }
+     ],
+     "stateMutability": "pure",
+     "type": "function"
+    },
+    {
+     "inputs": [
+      {
+       "internalType": "address",
+       "name": "tokenA",
+       "type": "address"
+      },
+      {
+       "internalType": "address",
+       "name": "tokenB",
+       "type": "address"
+      },
+      {
+       "internalType": "uint256",
+       "name": "liquidity",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountAMin",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountBMin",
+       "type": "uint256"
+      },
+      {
+       "internalType": "address",
+       "name": "to",
+       "type": "address"
+      },
+      {
+       "internalType": "uint256",
+       "name": "deadline",
+       "type": "uint256"
+      }
+     ],
+     "name": "removeLiquidity",
+     "outputs": [
+      {
+       "internalType": "uint256",
+       "name": "amountA",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountB",
+       "type": "uint256"
+      }
+     ],
+     "stateMutability": "nonpayable",
+     "type": "function"
+    },
+    {
+     "inputs": [
+      {
+       "internalType": "address",
+       "name": "token",
+       "type": "address"
+      },
+      {
+       "internalType": "uint256",
+       "name": "liquidity",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountTokenMin",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountETHMin",
+       "type": "uint256"
+      },
+      {
+       "internalType": "address",
+       "name": "to",
+       "type": "address"
+      },
+      {
+       "internalType": "uint256",
+       "name": "deadline",
+       "type": "uint256"
+      }
+     ],
+     "name": "removeLiquidityETH",
+     "outputs": [
+      {
+       "internalType": "uint256",
+       "name": "amountToken",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountETH",
+       "type": "uint256"
+      }
+     ],
+     "stateMutability": "nonpayable",
+     "type": "function"
+    },
+    {
+     "inputs": [
+      {
+       "internalType": "address",
+       "name": "token",
+       "type": "address"
+      },
+      {
+       "internalType": "uint256",
+       "name": "liquidity",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountTokenMin",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountETHMin",
+       "type": "uint256"
+      },
+      {
+       "internalType": "address",
+       "name": "to",
+       "type": "address"
+      },
+      {
+       "internalType": "uint256",
+       "name": "deadline",
+       "type": "uint256"
+      }
+     ],
+     "name": "removeLiquidityETHSupportingFeeOnTransferTokens",
+     "outputs": [
+      {
+       "internalType": "uint256",
+       "name": "amountETH",
+       "type": "uint256"
+      }
+     ],
+     "stateMutability": "nonpayable",
+     "type": "function"
+    },
+    {
+     "inputs": [
+      {
+       "internalType": "address",
+       "name": "token",
+       "type": "address"
+      },
+      {
+       "internalType": "uint256",
+       "name": "liquidity",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountTokenMin",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountETHMin",
+       "type": "uint256"
+      },
+      {
+       "internalType": "address",
+       "name": "to",
+       "type": "address"
+      },
+      {
+       "internalType": "uint256",
+       "name": "deadline",
+       "type": "uint256"
+      },
+      {
+       "internalType": "bool",
+       "name": "approveMax",
+       "type": "bool"
+      },
+      {
+       "internalType": "uint8",
+       "name": "v",
+       "type": "uint8"
+      },
+      {
+       "internalType": "bytes32",
+       "name": "r",
+       "type": "bytes32"
+      },
+      {
+       "internalType": "bytes32",
+       "name": "s",
+       "type": "bytes32"
+      }
+     ],
+     "name": "removeLiquidityETHWithPermit",
+     "outputs": [
+      {
+       "internalType": "uint256",
+       "name": "amountToken",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountETH",
+       "type": "uint256"
+      }
+     ],
+     "stateMutability": "nonpayable",
+     "type": "function"
+    },
+    {
+     "inputs": [
+      {
+       "internalType": "address",
+       "name": "token",
+       "type": "address"
+      },
+      {
+       "internalType": "uint256",
+       "name": "liquidity",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountTokenMin",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountETHMin",
+       "type": "uint256"
+      },
+      {
+       "internalType": "address",
+       "name": "to",
+       "type": "address"
+      },
+      {
+       "internalType": "uint256",
+       "name": "deadline",
+       "type": "uint256"
+      },
+      {
+       "internalType": "bool",
+       "name": "approveMax",
+       "type": "bool"
+      },
+      {
+       "internalType": "uint8",
+       "name": "v",
+       "type": "uint8"
+      },
+      {
+       "internalType": "bytes32",
+       "name": "r",
+       "type": "bytes32"
+      },
+      {
+       "internalType": "bytes32",
+       "name": "s",
+       "type": "bytes32"
+      }
+     ],
+     "name": "removeLiquidityETHWithPermitSupportingFeeOnTransferTokens",
+     "outputs": [
+      {
+       "internalType": "uint256",
+       "name": "amountETH",
+       "type": "uint256"
+      }
+     ],
+     "stateMutability": "nonpayable",
+     "type": "function"
+    },
+    {
+     "inputs": [
+      {
+       "internalType": "address",
+       "name": "tokenA",
+       "type": "address"
+      },
+      {
+       "internalType": "address",
+       "name": "tokenB",
+       "type": "address"
+      },
+      {
+       "internalType": "uint256",
+       "name": "liquidity",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountAMin",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountBMin",
+       "type": "uint256"
+      },
+      {
+       "internalType": "address",
+       "name": "to",
+       "type": "address"
+      },
+      {
+       "internalType": "uint256",
+       "name": "deadline",
+       "type": "uint256"
+      },
+      {
+       "internalType": "bool",
+       "name": "approveMax",
+       "type": "bool"
+      },
+      {
+       "internalType": "uint8",
+       "name": "v",
+       "type": "uint8"
+      },
+      {
+       "internalType": "bytes32",
+       "name": "r",
+       "type": "bytes32"
+      },
+      {
+       "internalType": "bytes32",
+       "name": "s",
+       "type": "bytes32"
+      }
+     ],
+     "name": "removeLiquidityWithPermit",
+     "outputs": [
+      {
+       "internalType": "uint256",
+       "name": "amountA",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountB",
+       "type": "uint256"
+      }
+     ],
+     "stateMutability": "nonpayable",
+     "type": "function"
+    },
+    {
+     "inputs": [
+      {
+       "internalType": "uint256",
+       "name": "amountOut",
+       "type": "uint256"
+      },
+      {
+       "internalType": "address[]",
+       "name": "path",
+       "type": "address[]"
+      },
+      {
+       "internalType": "address",
+       "name": "to",
+       "type": "address"
+      },
+      {
+       "internalType": "uint256",
+       "name": "deadline",
+       "type": "uint256"
+      }
+     ],
+     "name": "swapETHForExactTokens",
+     "outputs": [
+      {
+       "internalType": "uint256[]",
+       "name": "amounts",
+       "type": "uint256[]"
+      }
+     ],
+     "stateMutability": "payable",
+     "type": "function"
+    },
+    {
+     "inputs": [
+      {
+       "internalType": "uint256",
+       "name": "amountOutMin",
+       "type": "uint256"
+      },
+      {
+       "internalType": "address[]",
+       "name": "path",
+       "type": "address[]"
+      },
+      {
+       "internalType": "address",
+       "name": "to",
+       "type": "address"
+      },
+      {
+       "internalType": "uint256",
+       "name": "deadline",
+       "type": "uint256"
+      }
+     ],
+     "name": "swapExactETHForTokens",
+     "outputs": [
+      {
+       "internalType": "uint256[]",
+       "name": "amounts",
+       "type": "uint256[]"
+      }
+     ],
+     "stateMutability": "payable",
+     "type": "function"
+    },
+    {
+     "inputs": [
+      {
+       "internalType": "uint256",
+       "name": "amountOutMin",
+       "type": "uint256"
+      },
+      {
+       "internalType": "address[]",
+       "name": "path",
+       "type": "address[]"
+      },
+      {
+       "internalType": "address",
+       "name": "to",
+       "type": "address"
+      },
+      {
+       "internalType": "uint256",
+       "name": "deadline",
+       "type": "uint256"
+      }
+     ],
+     "name": "swapExactETHForTokensSupportingFeeOnTransferTokens",
+     "outputs": [],
+     "stateMutability": "payable",
+     "type": "function"
+    },
+    {
+     "inputs": [
+      {
+       "internalType": "uint256",
+       "name": "amountIn",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountOutMin",
+       "type": "uint256"
+      },
+      {
+       "internalType": "address[]",
+       "name": "path",
+       "type": "address[]"
+      },
+      {
+       "internalType": "address",
+       "name": "to",
+       "type": "address"
+      },
+      {
+       "internalType": "uint256",
+       "name": "deadline",
+       "type": "uint256"
+      }
+     ],
+     "name": "swapExactTokensForETH",
+     "outputs": [
+      {
+       "internalType": "uint256[]",
+       "name": "amounts",
+       "type": "uint256[]"
+      }
+     ],
+     "stateMutability": "nonpayable",
+     "type": "function"
+    },
+    {
+     "inputs": [
+      {
+       "internalType": "uint256",
+       "name": "amountIn",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountOutMin",
+       "type": "uint256"
+      },
+      {
+       "internalType": "address[]",
+       "name": "path",
+       "type": "address[]"
+      },
+      {
+       "internalType": "address",
+       "name": "to",
+       "type": "address"
+      },
+      {
+       "internalType": "uint256",
+       "name": "deadline",
+       "type": "uint256"
+      }
+     ],
+     "name": "swapExactTokensForETHSupportingFeeOnTransferTokens",
+     "outputs": [],
+     "stateMutability": "nonpayable",
+     "type": "function"
+    },
+    {
+     "inputs": [
+      {
+       "internalType": "uint256",
+       "name": "amountIn",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountOutMin",
+       "type": "uint256"
+      },
+      {
+       "internalType": "address[]",
+       "name": "path",
+       "type": "address[]"
+      },
+      {
+       "internalType": "address",
+       "name": "to",
+       "type": "address"
+      },
+      {
+       "internalType": "uint256",
+       "name": "deadline",
+       "type": "uint256"
+      }
+     ],
+     "name": "swapExactTokensForTokens",
+     "outputs": [
+      {
+       "internalType": "uint256[]",
+       "name": "amounts",
+       "type": "uint256[]"
+      }
+     ],
+     "stateMutability": "nonpayable",
+     "type": "function"
+    },
+    {
+     "inputs": [
+      {
+       "internalType": "uint256",
+       "name": "amountIn",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountOutMin",
+       "type": "uint256"
+      },
+      {
+       "internalType": "address[]",
+       "name": "path",
+       "type": "address[]"
+      },
+      {
+       "internalType": "address",
+       "name": "to",
+       "type": "address"
+      },
+      {
+       "internalType": "uint256",
+       "name": "deadline",
+       "type": "uint256"
+      }
+     ],
+     "name": "swapExactTokensForTokensSupportingFeeOnTransferTokens",
+     "outputs": [],
+     "stateMutability": "nonpayable",
+     "type": "function"
+    },
+    {
+     "inputs": [
+      {
+       "internalType": "uint256",
+       "name": "amountOut",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountInMax",
+       "type": "uint256"
+      },
+      {
+       "internalType": "address[]",
+       "name": "path",
+       "type": "address[]"
+      },
+      {
+       "internalType": "address",
+       "name": "to",
+       "type": "address"
+      },
+      {
+       "internalType": "uint256",
+       "name": "deadline",
+       "type": "uint256"
+      }
+     ],
+     "name": "swapTokensForExactETH",
+     "outputs": [
+      {
+       "internalType": "uint256[]",
+       "name": "amounts",
+       "type": "uint256[]"
+      }
+     ],
+     "stateMutability": "nonpayable",
+     "type": "function"
+    },
+    {
+     "inputs": [
+      {
+       "internalType": "uint256",
+       "name": "amountOut",
+       "type": "uint256"
+      },
+      {
+       "internalType": "uint256",
+       "name": "amountInMax",
+       "type": "uint256"
+      },
+      {
+       "internalType": "address[]",
+       "name": "path",
+       "type": "address[]"
+      },
+      {
+       "internalType": "address",
+       "name": "to",
+       "type": "address"
+      },
+      {
+       "internalType": "uint256",
+       "name": "deadline",
+       "type": "uint256"
+      }
+     ],
+     "name": "swapTokensForExactTokens",
+     "outputs": [
+      {
+       "internalType": "uint256[]",
+       "name": "amounts",
+       "type": "uint256[]"
+      }
+     ],
+     "stateMutability": "nonpayable",
+     "type": "function"
+    },
+    {
+     "stateMutability": "payable",
+     "type": "receive"
+    }
+   ],
+   "conflicting_implementations": null,
+   "certified": false,
+   "is_verified_via_sourcify": false,
+   "can_be_visualized_via_sol2uml": true,
+   "evm_version": "default",
+   "language": "solidity",
+   "is_verified_via_eth_bytecode_db": true,
+   "is_fully_verified": false,
+   "license_type": "none",
+   "is_blueprint": false,
+   "name": "UniswapV2Router02",
+   "proxy_type": null,
+   "implementations": [],
+   "verified_at": "2023-09-20T09:40:15.767167Z",
+   "is_verified_via_verifier_alliance": false,
+   "compiler_version": "v0.6.12+commit.27d51765",
+   "sourcify_repo_url": null,
+   "optimization_runs": 200,
+   "is_verified": true,
+   "verified_twin_address_hash": null,
+   "optimization_enabled": true,
+   "creation_status": "success",
+   "file_path": "contracts/UniswapV2Router02.sol"
+  }
+ },
  "GET https://eth.blockscout.com/api/v2/transactions/0xc2a9444d3c9dd924c5c7cbbeae3c666ba243acc2a0021da4afaebbec042db77b": {
   "status": 200,
   "body": {
    "has_error_in_internal_transactions": true,
    "block_number": 26395142,
-   "exchange_rate": "1683.33",
    "transaction_types": [
     "contract_call"
    ],
-   "historic_exchange_rate": "2017.3504775679344",
    "nonce": 1382,
    "timestamp": "2026-11-12T00:01:47.000000Z",
    "base_fee_per_gas": "76805344",
@@ -157,14 +1158,9 @@
    "transaction_tag": null,
    "max_priority_fee_per_gas": "122",
    "position": 236,
-   "confirmations": 71097,
    "token_transfers_overflow": false,
    "type": 2,
    "transaction_burnt_fee": "2449860057568",
-   "confirmation_duration": [
-    0,
-    12000.0
-   ],
    "revert_reason": {
     "method_call": "Error(string reason)",
     "method_id": "08c379a0",
@@ -182,6 +1178,120 @@
    "is_pending_update": false,
    "raw_input": "0x38ed1739000000000000000000000000000000000000000000000a968163f0a57b4000000000000000000000000000000000000000000000000000a74951fb7c2685aca100000000000000000000000000000000000000000000000000000000000000a00000000000000000000000009e975d3024b9551e28245b4cec92e4deb1a5fb64000000000000000000000000000000000000000000000000000000006af5055e00000000000000000000000000000000000000000000000000000000000000020000000000000000000000005bbf2d7d08a09283f8c8c05b4996c9fbf8a0dede000000000000000000000000122a4f37b69e39b0d77607fbda1d53a3041c304b",
    "priority_fee": "3891434"
+  }
+ },
+ "GET https://eth.blockscout.com/api/v2/transactions/0xc2a9444d3c9dd924c5c7cbbeae3c666ba243acc2a0021da4afaebbec042db77b/internal-transactions": {
+  "status": 200,
+  "body": {
+   "items": [
+    {
+     "block_number": 26395142,
+     "created_contract": null,
+     "error": "Parent reverted",
+     "from": {
+      "ens_domain_name": null,
+      "hash": "0xd9e1cE17f2641f24aE83637ab66a2cca9C378B9F",
+      "implementations": [],
+      "is_contract": true,
+      "is_scam": false,
+      "is_verified": true,
+      "metadata": {
+       "tags": [
+        {
+         "meta": {
+          "projectName": "SushiSwap",
+          "tagIcon ": "https://blockscout-icons.s3.us-east-1.amazonaws.com/OLI_tag_logo.svg",
+          "tagUrl": "https://app.klerosscout.eth.limo/#/?registry=Single_Tags&itemdetails=0xfc98b002b7fef6a1cda2ac24ea5b94886b59baedbcd7d3b28a72e1afdeb77ed0@0x66260c69d03837016d88c9877e61e08ef74c59f2",
+          "textColor": "#C163D4",
+          "tooltipAttribution": "https://www.openlabelsinitiative.org?utm_source=blockscout",
+          "tooltipAttributionIcon": "https://blockscout-icons.s3.us-east-1.amazonaws.com/OLI_tag_logo.svg",
+          "tooltipDescription": "Router contract of SushiSwap DEX",
+          "tooltipUrl": "https://app.sushi.com/swap",
+          "verifiedDomains": [
+           "swapr.eth.link"
+          ]
+         },
+         "name": "SushiSwap: Router",
+         "ordinal": 10,
+         "slug": "sushiswap-router",
+         "tagType": "name"
+        },
+        {
+         "meta": {},
+         "name": "Router",
+         "ordinal": 0,
+         "slug": "router",
+         "tagType": "generic"
+        },
+        {
+         "meta": {},
+         "name": "DEX",
+         "ordinal": 0,
+         "slug": "dex",
+         "tagType": "generic"
+        },
+        {
+         "meta": {
+          "tagIcon ": "https://blockscout-icons.s3.us-east-1.amazonaws.com/OLI_tag_logo.svg",
+          "textColor": "#C163D4",
+          "tooltipAttribution": "https://www.openlabelsinitiative.org?utm_source=blockscout",
+          "tooltipAttributionIcon": "https://blockscout-icons.s3.us-east-1.amazonaws.com/OLI_tag_logo.svg",
+          "tooltipDescription": "Provided by OLI"
+         },
+         "name": "UniswapV2Router02",
+         "ordinal": 0,
+         "slug": "uniswapv2router02",
+         "tagType": "name"
+        },
+        {
+         "meta": {
+          "appActionButtonText": "SushiSwap",
+          "appID": "sushiswap"
+         },
+         "name": "SushiSwap",
+         "ordinal": 0,
+         "slug": "sushiswap",
+         "tagType": "protocol"
+        }
+       ]
+      },
+      "name": "UniswapV2Router02",
+      "private_tags": [],
+      "proxy_type": null,
+      "public_tags": [],
+      "reputation": "ok",
+      "watchlist_names": []
+     },
+     "gas_limit": "132461",
+     "index": 1,
+     "success": false,
+     "timestamp": "2026-11-12T00:01:47.000000Z",
+     "to": {
+      "ens_domain_name": null,
+      "hash": "0x48AB94EF223cbBDE0Cbb0Cbc041b240511A8Ae5E",
+      "implementations": [],
+      "is_contract": true,
+      "is_scam": false,
+      "is_verified": true,
+      "metadata": null,
+      "name": "UniswapV2Pair",
+      "private_tags": [],
+      "proxy_type": null,
+      "public_tags": [],
+      "reputation": "ok",
+      "watchlist_names": []
+     },
+     "transaction_hash": "0xc2a9444d3c9dd924c5c7cbbeae3c666ba243acc2a0021da4afaebbec042db77b",
+     "transaction_index": 236,
+     "type": "staticcall",
+     "value": "0"
+    }
+   ],
+   "meta": {
+    "message": null,
+    "status": 1
+   },
+   "next_page_params": null
   }
  },
  "GET https://eth.blockscout.com/api/v2/transactions/0xc2a9444d3c9dd924c5c7cbbeae3c666ba243acc2a0021da4afaebbec042db77b/logs": {
@@ -209,22 +1319,22 @@
    "id": 3,
    "jsonrpc": "2.0",
    "result": {
-    "number": "0x192c206",
     "hash": "0x292cf6e4c52d6c44e1dc02bddcf684db400a53d61f18ff0679bf52f8d1fbcfa6",
     "parentHash": "0x90cb946a29baec53946c636624b368512fdd1882d4beac4214472e3c86de9cd1",
-    "nonce": "0x0000000000000000",
-    "mixHash": "0x7f4c6b5fe00c8ee6c377886a61dd1f223f0dbc938c7e9d16d4109804e8271903",
     "sha3Uncles": "0x1dcc4de8dec75d7aab85b567b6ccd41ad312451b948a7413f0a142fd40d49347",
-    "logsBloom": "0x7efbbfefabed7dbef6bce5fdbfb8fdf67d58fc2bdc1f8fb97ecad4fdfff4858fabefedffffc9ebe5c892dbe77a8fe5b7f7fb4fdbbff77b7f3fdfdf96dffdfdcb77fddfb77bf80eeabb576ff9ff7b3fbdbd7ea53fe77e79f7b9d8febfbfbff7ce7f574cfdafffffdfb7ffffd3de937eebffbf6bef1ff7bf93dbf2ddf77ddf2fef90fdcfdfdfae6e7d7ffd65fbcb77f3ffdbb5bdddfd87ee6a64fdfff7bff77f355bfcff7bebb17fc7fb7b6cf0b9fbe5f3b5ff7fffd68f9adfcded9f7f3e5ffbf3fffffafb77a77f7af667e7feffff7a6fbdffbfdf76e5bef65f5d59bffe7ff9dff7fefeff7762eee7fb7ffefeb7a7dff5ffff75ddfdf9df7cedb8efffb7ddfc61",
-    "stateRoot": "0x256b1c7f4c845acabcca6ac92c115beb544e3d9ee8fa238a68e5bc813e93d38e",
     "miner": "0x4838b106fce9647bdf1e7877bf73ce8b0bad5f97",
+    "stateRoot": "0x256b1c7f4c845acabcca6ac92c115beb544e3d9ee8fa238a68e5bc813e93d38e",
+    "transactionsRoot": "0x56844ef1d7ea06635ef5fdfb9c6c76f1493ab1b854ea9ebcb60c3b5f42ad6352",
+    "receiptsRoot": "0x92dcde58189f86e0b423f64e2bbec2c2f6ff931aac3257e39b759cae555d33aa",
+    "logsBloom": "0x7efbbfefabed7dbef6bce5fdbfb8fdf67d58fc2bdc1f8fb97ecad4fdfff4858fabefedffffc9ebe5c892dbe77a8fe5b7f7fb4fdbbff77b7f3fdfdf96dffdfdcb77fddfb77bf80eeabb576ff9ff7b3fbdbd7ea53fe77e79f7b9d8febfbfbff7ce7f574cfdafffffdfb7ffffd3de937eebffbf6bef1ff7bf93dbf2ddf77ddf2fef90fdcfdfdfae6e7d7ffd65fbcb77f3ffdbb5bdddfd87ee6a64fdfff7bff77f355bfcff7bebb17fc7fb7b6cf0b9fbe5f3b5ff7fffd68f9adfcded9f7f3e5ffbf3fffffafb77a77f7af667e7feffff7a6fbdffbfdf76e5bef65f5d59bffe7ff9dff7fefeff7762eee7fb7ffefeb7a7dff5ffff75ddfdf9df7cedb8efffb7ddfc61",
     "difficulty": "0x0",
-    "extraData": "0x546974616e2028746974616e6275696c6465722e78797a29",
+    "number": "0x192c206",
     "gasLimit": "0x3938700",
     "gasUsed": "0x20f490b",
     "timestamp": "0x6af501eb",
-    "transactionsRoot": "0x56844ef1d7ea06635ef5fdfb9c6c76f1493ab1b854ea9ebcb60c3b5f42ad6352",
-    "receiptsRoot": "0x92dcde58189f86e0b423f64e2bbec2c2f6ff931aac3257e39b759cae555d33aa",
+    "extraData": "0x546974616e2028746974616e6275696c6465722e78797a29",
+    "mixHash": "0x7f4c6b5fe00c8ee6c377886a61dd1f223f0dbc938c7e9d16d4109804e8271903",
+    "nonce": "0x0000000000000000",
     "baseFeePerGas": "0x493f4e0",
     "withdrawalsRoot": "0x0f13006ba8224f39cb89d39fd3880ece9ceffe2e2eb7b68507f112a474d03547",
     "blobGasUsed": "0xa0000",
@@ -232,6 +1342,7 @@
     "parentBeaconBlockRoot": "0x29d6aba11fc8913596dd1ccb666d798f7893757ef635fbf39d6e253563d7ef3c",
     "requestsHash": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "size": "0x3dd42",
+    "uncles": [],
     "transactions": [
      "0xce26f7dadca98597840ace8415ffca2f8f7226f8560c6b8e5659cd51e8b9682b",
      "0x05db38e11d856eecb65019d4bb85b6a82e901b329f5e881b5cc24590b591ca18",
@@ -485,7 +1596,6 @@
      "0x7f22add626f50c2490f5547201600ae9505d7aeffc3d2b820f05e0954b8e6cea",
      "0xf03bc99f455ee045b66ee22dc8330a0744252eb1a8222d5381e51fffe4c840ea"
     ],
-    "uncles": [],
     "withdrawals": [
      {
       "index": "0x8ed334b",
@@ -601,27 +1711,27 @@
    "id": 1,
    "jsonrpc": "2.0",
    "result": {
+    "type": "0x2",
+    "chainId": "0x1",
+    "nonce": "0x566",
+    "gas": "0x27b50",
+    "maxFeePerGas": "0x92fdd6c",
+    "maxPriorityFeePerGas": "0x7a",
+    "to": "0xd9e1ce17f2641f24ae83637ab66a2cca9c378b9f",
+    "value": "0x0",
+    "accessList": [],
+    "input": "0x38ed1739000000000000000000000000000000000000000000000a968163f0a57b4000000000000000000000000000000000000000000000000000a74951fb7c2685aca100000000000000000000000000000000000000000000000000000000000000a00000000000000000000000009e975d3024b9551e28245b4cec92e4deb1a5fb64000000000000000000000000000000000000000000000000000000006af5055e00000000000000000000000000000000000000000000000000000000000000020000000000000000000000005bbf2d7d08a09283f8c8c05b4996c9fbf8a0dede000000000000000000000000122a4f37b69e39b0d77607fbda1d53a3041c304b",
+    "r": "0xfa41e5afd9a8596fc5e6c04c9b230ea7486f6c3555e3b296070d8ec32ab80b92",
+    "s": "0x40bfc5d851ed28d6de8a7ba6b89056602c08aa0617cae74246798f565df16ff5",
+    "yParity": "0x0",
+    "v": "0x0",
+    "hash": "0xc2a9444d3c9dd924c5c7cbbeae3c666ba243acc2a0021da4afaebbec042db77b",
     "blockHash": "0x292cf6e4c52d6c44e1dc02bddcf684db400a53d61f18ff0679bf52f8d1fbcfa6",
     "blockNumber": "0x192c206",
-    "blockTimestamp": "0x6af501eb",
-    "from": "0x9e975d3024b9551e28245b4cec92e4deb1a5fb64",
-    "gas": "0x27b50",
-    "gasPrice": "0x493f55a",
-    "maxPriorityFeePerGas": "0x7a",
-    "maxFeePerGas": "0x92fdd6c",
-    "hash": "0xc2a9444d3c9dd924c5c7cbbeae3c666ba243acc2a0021da4afaebbec042db77b",
-    "input": "0x38ed1739000000000000000000000000000000000000000000000a968163f0a57b4000000000000000000000000000000000000000000000000000a74951fb7c2685aca100000000000000000000000000000000000000000000000000000000000000a00000000000000000000000009e975d3024b9551e28245b4cec92e4deb1a5fb64000000000000000000000000000000000000000000000000000000006af5055e00000000000000000000000000000000000000000000000000000000000000020000000000000000000000005bbf2d7d08a09283f8c8c05b4996c9fbf8a0dede000000000000000000000000122a4f37b69e39b0d77607fbda1d53a3041c304b",
-    "nonce": "0x566",
-    "to": "0xd9e1ce17f2641f24ae83637ab66a2cca9c378b9f",
     "transactionIndex": "0xec",
-    "value": "0x0",
-    "type": "0x2",
-    "accessList": [],
-    "chainId": "0x1",
-    "v": "0x0",
-    "yParity": "0x0",
-    "r": "0xfa41e5afd9a8596fc5e6c04c9b230ea7486f6c3555e3b296070d8ec32ab80b92",
-    "s": "0x40bfc5d851ed28d6de8a7ba6b89056602c08aa0617cae74246798f565df16ff5"
+    "from": "0x9e975d3024b9551e28245b4cec92e4deb1a5fb64",
+    "gasPrice": "0x493f55a",
+    "blockTimestamp": "0x6af501eb"
    }
   }
  },
@@ -631,20 +1741,20 @@
    "id": 2,
    "jsonrpc": "2.0",
    "result": {
-    "blockHash": "0x292cf6e4c52d6c44e1dc02bddcf684db400a53d61f18ff0679bf52f8d1fbcfa6",
-    "blockNumber": "0x192c206",
-    "contractAddress": null,
+    "type": "0x2",
+    "status": "0x0",
     "cumulativeGasUsed": "0x202c7f6",
-    "effectiveGasPrice": "0x493f55a",
-    "from": "0x9e975d3024b9551e28245b4cec92e4deb1a5fb64",
-    "gasUsed": "0x7c99",
     "logs": [],
     "logsBloom": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
-    "status": "0x0",
-    "to": "0xd9e1ce17f2641f24ae83637ab66a2cca9c378b9f",
     "transactionHash": "0xc2a9444d3c9dd924c5c7cbbeae3c666ba243acc2a0021da4afaebbec042db77b",
     "transactionIndex": "0xec",
-    "type": "0x2"
+    "blockHash": "0x292cf6e4c52d6c44e1dc02bddcf684db400a53d61f18ff0679bf52f8d1fbcfa6",
+    "blockNumber": "0x192c206",
+    "gasUsed": "0x7c99",
+    "effectiveGasPrice": "0x493f55a",
+    "from": "0x9e975d3024b9551e28245b4cec92e4deb1a5fb64",
+    "to": "0xd9e1ce17f2641f24ae83637ab66a2cca9c378b9f",
+    "contractAddress": null
    }
   }
  }

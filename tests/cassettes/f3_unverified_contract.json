@@ -124,11 +124,9 @@
   "body": {
    "has_error_in_internal_transactions": true,
    "block_number": 26395140,
-   "exchange_rate": "1682.78",
    "transaction_types": [
     "contract_call"
    ],
-   "historic_exchange_rate": "2017.3504775679344",
    "nonce": 21,
    "timestamp": "2026-11-12T00:01:23.000000Z",
    "base_fee_per_gas": "77065849",
@@ -244,14 +242,9 @@
    "transaction_tag": null,
    "max_priority_fee_per_gas": "607890977",
    "position": 33,
-   "confirmations": 71099,
    "token_transfers_overflow": false,
    "type": 2,
    "transaction_burnt_fee": "4156546565815",
-   "confirmation_duration": [
-    0,
-    12000.0
-   ],
    "revert_reason": {
     "method_call": "Error(string reason)",
     "method_id": "08c379a0",
@@ -269,6 +262,316 @@
    "is_pending_update": false,
    "raw_input": "0x4d819a2a00000000000000000000000000000000000000000000000000000000000000a0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000270202a33a8421b67a360000000000000000000000000000000000000000000000000051ad32a46fa88e000000000000000000000000000000000000000000000000000000006af501ed00000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000000200000000000000000000000047accd13264d8f954105256faac8376ce6a5599900000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000271000000000000000000000000000000000000000000000000000000000000000c800000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000140000000000000000000000000000000000004444c5dc75cb358380d2e3de08a9000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
    "priority_fee": "28630053278680"
+  }
+ },
+ "GET https://eth.blockscout.com/api/v2/transactions/0x85bb5b29bba2d2e9cb725d8fc07e77ec0ea0be1a4d103b78251617f09d33b387/internal-transactions": {
+  "status": 200,
+  "body": {
+   "items": [
+    {
+     "block_number": 26395140,
+     "created_contract": null,
+     "error": "Reverted",
+     "from": {
+      "ens_domain_name": null,
+      "hash": "0x4313C378Cc91eA583C91387B9216e2c03096b27f",
+      "implementations": [
+       {
+        "address_hash": "0xF24C4f65041832a4357C5d77c027ff915096CE70",
+        "name": null
+       }
+      ],
+      "is_contract": true,
+      "is_scam": false,
+      "is_verified": true,
+      "metadata": {
+       "tags": [
+        {
+         "meta": {
+          "tagIcon ": "https://blockscout-icons.s3.us-east-1.amazonaws.com/OLI_tag_logo.svg",
+          "textColor": "#C163D4",
+          "tooltipAttribution": "https://www.openlabelsinitiative.org?utm_source=blockscout",
+          "tooltipAttributionIcon": "https://blockscout-icons.s3.us-east-1.amazonaws.com/OLI_tag_logo.svg",
+          "tooltipDescription": "Provided by OLI"
+         },
+         "name": "TradingBot",
+         "ordinal": 0,
+         "slug": "tradingbot",
+         "tagType": "name"
+        }
+       ]
+      },
+      "name": "TransparentUpgradeableProxy",
+      "private_tags": [],
+      "proxy_type": "eip1967",
+      "public_tags": [],
+      "reputation": "ok",
+      "watchlist_names": []
+     },
+     "gas_limit": "495946",
+     "index": 1,
+     "success": false,
+     "timestamp": "2026-11-12T00:01:23.000000Z",
+     "to": {
+      "ens_domain_name": null,
+      "hash": "0xF24C4f65041832a4357C5d77c027ff915096CE70",
+      "implementations": [],
+      "is_contract": true,
+      "is_scam": false,
+      "is_verified": false,
+      "metadata": null,
+      "name": null,
+      "private_tags": [],
+      "proxy_type": null,
+      "public_tags": [],
+      "reputation": "ok",
+      "watchlist_names": []
+     },
+     "transaction_hash": "0x85bb5b29bba2d2e9cb725d8fc07e77ec0ea0be1a4d103b78251617f09d33b387",
+     "transaction_index": 33,
+     "type": "delegatecall",
+     "value": "0"
+    },
+    {
+     "block_number": 26395140,
+     "created_contract": null,
+     "error": "Parent reverted",
+     "from": {
+      "ens_domain_name": null,
+      "hash": "0x4313C378Cc91eA583C91387B9216e2c03096b27f",
+      "implementations": [
+       {
+        "address_hash": "0xF24C4f65041832a4357C5d77c027ff915096CE70",
+        "name": null
+       }
+      ],
+      "is_contract": true,
+      "is_scam": false,
+      "is_verified": true,
+      "metadata": {
+       "tags": [
+        {
+         "meta": {
+          "tagIcon ": "https://blockscout-icons.s3.us-east-1.amazonaws.com/OLI_tag_logo.svg",
+          "textColor": "#C163D4",
+          "tooltipAttribution": "https://www.openlabelsinitiative.org?utm_source=blockscout",
+          "tooltipAttributionIcon": "https://blockscout-icons.s3.us-east-1.amazonaws.com/OLI_tag_logo.svg",
+          "tooltipDescription": "Provided by OLI"
+         },
+         "name": "TradingBot",
+         "ordinal": 0,
+         "slug": "tradingbot",
+         "tagType": "name"
+        }
+       ]
+      },
+      "name": "TransparentUpgradeableProxy",
+      "private_tags": [],
+      "proxy_type": "eip1967",
+      "public_tags": [],
+      "reputation": "ok",
+      "watchlist_names": []
+     },
+     "gas_limit": "474604",
+     "index": 2,
+     "success": false,
+     "timestamp": "2026-11-12T00:01:23.000000Z",
+     "to": {
+      "ens_domain_name": null,
+      "hash": "0x47ACCD13264D8F954105256FaaC8376ce6A55999",
+      "implementations": [
+       {
+        "address_hash": "0x33dA630C3F6D67A9D962925C26E2Bf01f7d4113E",
+        "name": "LaunchToken"
+       }
+      ],
+      "is_contract": true,
+      "is_scam": false,
+      "is_verified": true,
+      "metadata": null,
+      "name": "Send",
+      "private_tags": [],
+      "proxy_type": "eip1167",
+      "public_tags": [],
+      "reputation": "ok",
+      "watchlist_names": []
+     },
+     "transaction_hash": "0x85bb5b29bba2d2e9cb725d8fc07e77ec0ea0be1a4d103b78251617f09d33b387",
+     "transaction_index": 33,
+     "type": "staticcall",
+     "value": "0"
+    },
+    {
+     "block_number": 26395140,
+     "created_contract": null,
+     "error": "Parent reverted",
+     "from": {
+      "ens_domain_name": null,
+      "hash": "0x47ACCD13264D8F954105256FaaC8376ce6A55999",
+      "implementations": [
+       {
+        "address_hash": "0x33dA630C3F6D67A9D962925C26E2Bf01f7d4113E",
+        "name": "LaunchToken"
+       }
+      ],
+      "is_contract": true,
+      "is_scam": false,
+      "is_verified": true,
+      "metadata": null,
+      "name": "Send",
+      "private_tags": [],
+      "proxy_type": "eip1167",
+      "public_tags": [],
+      "reputation": "ok",
+      "watchlist_names": []
+     },
+     "gas_limit": "464594",
+     "index": 3,
+     "success": false,
+     "timestamp": "2026-11-12T00:01:23.000000Z",
+     "to": {
+      "ens_domain_name": null,
+      "hash": "0x33dA630C3F6D67A9D962925C26E2Bf01f7d4113E",
+      "implementations": [],
+      "is_contract": true,
+      "is_scam": false,
+      "is_verified": true,
+      "metadata": null,
+      "name": "LaunchToken",
+      "private_tags": [],
+      "proxy_type": null,
+      "public_tags": [],
+      "reputation": "ok",
+      "watchlist_names": []
+     },
+     "transaction_hash": "0x85bb5b29bba2d2e9cb725d8fc07e77ec0ea0be1a4d103b78251617f09d33b387",
+     "transaction_index": 33,
+     "type": "delegatecall",
+     "value": "0"
+    },
+    {
+     "block_number": 26395140,
+     "created_contract": null,
+     "error": "Parent reverted",
+     "from": {
+      "ens_domain_name": null,
+      "hash": "0x4313C378Cc91eA583C91387B9216e2c03096b27f",
+      "implementations": [
+       {
+        "address_hash": "0xF24C4f65041832a4357C5d77c027ff915096CE70",
+        "name": null
+       }
+      ],
+      "is_contract": true,
+      "is_scam": false,
+      "is_verified": true,
+      "metadata": {
+       "tags": [
+        {
+         "meta": {
+          "tagIcon ": "https://blockscout-icons.s3.us-east-1.amazonaws.com/OLI_tag_logo.svg",
+          "textColor": "#C163D4",
+          "tooltipAttribution": "https://www.openlabelsinitiative.org?utm_source=blockscout",
+          "tooltipAttributionIcon": "https://blockscout-icons.s3.us-east-1.amazonaws.com/OLI_tag_logo.svg",
+          "tooltipDescription": "Provided by OLI"
+         },
+         "name": "TradingBot",
+         "ordinal": 0,
+         "slug": "tradingbot",
+         "tagType": "name"
+        }
+       ]
+      },
+      "name": "TransparentUpgradeableProxy",
+      "private_tags": [],
+      "proxy_type": "eip1967",
+      "public_tags": [],
+      "reputation": "ok",
+      "watchlist_names": []
+     },
+     "gas_limit": "467370",
+     "index": 4,
+     "success": false,
+     "timestamp": "2026-11-12T00:01:23.000000Z",
+     "to": {
+      "ens_domain_name": null,
+      "hash": "0x47ACCD13264D8F954105256FaaC8376ce6A55999",
+      "implementations": [
+       {
+        "address_hash": "0x33dA630C3F6D67A9D962925C26E2Bf01f7d4113E",
+        "name": "LaunchToken"
+       }
+      ],
+      "is_contract": true,
+      "is_scam": false,
+      "is_verified": true,
+      "metadata": null,
+      "name": "Send",
+      "private_tags": [],
+      "proxy_type": "eip1167",
+      "public_tags": [],
+      "reputation": "ok",
+      "watchlist_names": []
+     },
+     "transaction_hash": "0x85bb5b29bba2d2e9cb725d8fc07e77ec0ea0be1a4d103b78251617f09d33b387",
+     "transaction_index": 33,
+     "type": "staticcall",
+     "value": "0"
+    },
+    {
+     "block_number": 26395140,
+     "created_contract": null,
+     "error": "Parent reverted",
+     "from": {
+      "ens_domain_name": null,
+      "hash": "0x47ACCD13264D8F954105256FaaC8376ce6A55999",
+      "implementations": [
+       {
+        "address_hash": "0x33dA630C3F6D67A9D962925C26E2Bf01f7d4113E",
+        "name": "LaunchToken"
+       }
+      ],
+      "is_contract": true,
+      "is_scam": false,
+      "is_verified": true,
+      "metadata": null,
+      "name": "Send",
+      "private_tags": [],
+      "proxy_type": "eip1167",
+      "public_tags": [],
+      "reputation": "ok",
+      "watchlist_names": []
+     },
+     "gas_limit": "459934",
+     "index": 5,
+     "success": false,
+     "timestamp": "2026-11-12T00:01:23.000000Z",
+     "to": {
+      "ens_domain_name": null,
+      "hash": "0x33dA630C3F6D67A9D962925C26E2Bf01f7d4113E",
+      "implementations": [],
+      "is_contract": true,
+      "is_scam": false,
+      "is_verified": true,
+      "metadata": null,
+      "name": "LaunchToken",
+      "private_tags": [],
+      "proxy_type": null,
+      "public_tags": [],
+      "reputation": "ok",
+      "watchlist_names": []
+     },
+     "transaction_hash": "0x85bb5b29bba2d2e9cb725d8fc07e77ec0ea0be1a4d103b78251617f09d33b387",
+     "transaction_index": 33,
+     "type": "delegatecall",
+     "value": "0"
+    }
+   ],
+   "meta": {
+    "message": null,
+    "status": 1
+   },
+   "next_page_params": null
   }
  },
  "GET https://eth.blockscout.com/api/v2/transactions/0x85bb5b29bba2d2e9cb725d8fc07e77ec0ea0be1a4d103b78251617f09d33b387/logs": {

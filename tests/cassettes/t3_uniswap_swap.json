@@ -2399,18 +2399,61 @@
    "file_path": "WETH9.sol"
   }
  },
+ "GET https://eth.blockscout.com/api/v2/tokens/0xae422f3482cd29b3cef0093c9cda53d74796eecf": {
+  "status": 200,
+  "body": {
+   "address_hash": "0xaE422F3482CD29b3ceF0093C9cda53d74796eecf",
+   "circulating_supply": null,
+   "decimals": "18",
+   "name": "Scepter of Exemption",
+   "new_ui_multiplier": null,
+   "reputation": "ok",
+   "symbol": "SCEPTR5",
+   "type": "ERC-20",
+   "ui_multiplier": null,
+   "ui_multiplier_effective_at": null
+  }
+ },
+ "GET https://eth.blockscout.com/api/v2/tokens/0xb288470fe57ca9cc087c28bdf31574f9519741e8": {
+  "status": 200,
+  "body": {
+   "address_hash": "0xB288470FE57Ca9cC087c28BdF31574f9519741E8",
+   "circulating_supply": null,
+   "decimals": "18",
+   "name": "Uniswap V2",
+   "new_ui_multiplier": null,
+   "reputation": "ok",
+   "symbol": "UNI-V2",
+   "type": "ERC-20",
+   "ui_multiplier": null,
+   "ui_multiplier_effective_at": null
+  }
+ },
+ "GET https://eth.blockscout.com/api/v2/tokens/0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2": {
+  "status": 200,
+  "body": {
+   "address_hash": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+   "circulating_supply": "2173005.193757069",
+   "decimals": "18",
+   "name": "WETH",
+   "new_ui_multiplier": null,
+   "reputation": "ok",
+   "symbol": "WETH",
+   "type": "ERC-20",
+   "ui_multiplier": null,
+   "ui_multiplier_effective_at": null
+  }
+ },
  "GET https://eth.blockscout.com/api/v2/transactions/0x43c2058ee95869e7eca1945fc6bd4f44da7fdb999a986d0f1115c02ff0ae4d0b": {
   "status": 200,
   "body": {
    "has_error_in_internal_transactions": false,
    "block_number": 26395140,
-   "exchange_rate": "1683.33",
    "transaction_types": [
     "coin_transfer",
     "contract_call",
     "token_transfer"
    ],
-   "historic_exchange_rate": "2017.3504775679344",
    "nonce": 2138,
    "timestamp": "2026-11-12T00:01:23.000000Z",
    "base_fee_per_gas": "77065849",
@@ -2619,13 +2662,13 @@
       "circulating_supply": "2173005.193757069",
       "decimals": "18",
       "exchange_rate": "1683.63",
-      "holders_count": "3353034",
+      "holders_count": "3353043",
       "icon_url": "https://assets.coingecko.com/coins/images/2518/small/weth.png?1696503332",
       "name": "WETH",
       "new_ui_multiplier": null,
       "reputation": "ok",
       "symbol": "WETH",
-      "total_supply": "2174231876504900763134324",
+      "total_supply": "2174160574997982862488105",
       "type": "ERC-20",
       "ui_multiplier": null,
       "ui_multiplier_effective_at": null,
@@ -2747,13 +2790,13 @@
       "circulating_supply": "2173005.193757069",
       "decimals": "18",
       "exchange_rate": "1683.63",
-      "holders_count": "3353034",
+      "holders_count": "3353043",
       "icon_url": "https://assets.coingecko.com/coins/images/2518/small/weth.png?1696503332",
       "name": "WETH",
       "new_ui_multiplier": null,
       "reputation": "ok",
       "symbol": "WETH",
-      "total_supply": "2174231876504900763134324",
+      "total_supply": "2174160574997982862488105",
       "type": "ERC-20",
       "ui_multiplier": null,
       "ui_multiplier_effective_at": null,
@@ -2972,14 +3015,9 @@
    "transaction_tag": null,
    "max_priority_fee_per_gas": null,
    "position": 107,
-   "confirmations": 71098,
    "token_transfers_overflow": false,
    "type": 0,
    "transaction_burnt_fee": null,
-   "confirmation_duration": [
-    0,
-    12000.0
-   ],
    "revert_reason": null,
    "max_fee_per_gas": null,
    "hash": "0x43c2058ee95869e7eca1945fc6bd4f44da7fdb999a986d0f1115c02ff0ae4d0b",

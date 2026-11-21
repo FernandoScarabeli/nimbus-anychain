@@ -4,11 +4,9 @@
   "body": {
    "has_error_in_internal_transactions": false,
    "block_number": 26394955,
-   "exchange_rate": "1682.78",
    "transaction_types": [
     "coin_transfer"
    ],
-   "historic_exchange_rate": "2055.371808970753",
    "nonce": 1511222,
    "timestamp": "2026-11-11T23:24:23.000000Z",
    "base_fee_per_gas": "174804041",
@@ -113,14 +111,9 @@
    "transaction_tag": null,
    "max_priority_fee_per_gas": "122",
    "position": 212,
-   "confirmations": 71283,
    "token_transfers_overflow": false,
    "type": 2,
    "transaction_burnt_fee": "3670884861000",
-   "confirmation_duration": [
-    0,
-    12000.0
-   ],
    "revert_reason": null,
    "max_fee_per_gas": "365715760",
    "hash": "0xe0094593d251113ab03820550f48c5136f2ab2fe80ab797cf0071517b9010e0a",
@@ -128,6 +121,17 @@
    "is_pending_update": false,
    "raw_input": "0x",
    "priority_fee": "2562000"
+  }
+ },
+ "GET https://eth.blockscout.com/api/v2/transactions/0xe0094593d251113ab03820550f48c5136f2ab2fe80ab797cf0071517b9010e0a/internal-transactions": {
+  "status": 200,
+  "body": {
+   "items": [],
+   "meta": {
+    "message": null,
+    "status": 1
+   },
+   "next_page_params": null
   }
  },
  "GET https://eth.blockscout.com/api/v2/transactions/0xe0094593d251113ab03820550f48c5136f2ab2fe80ab797cf0071517b9010e0a/logs": {

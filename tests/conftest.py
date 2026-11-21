@@ -23,7 +23,7 @@ CASSETTES = Path(__file__).parent / "cassettes"
 CONFIG_DIR = Path(__file__).parent.parent / "config"
 RECORDING = os.environ.get("ANYCHAIN_RECORD") == "1"
 
-# Large explorer fields the code never reads; dropped so cassettes stay small and reviewable.
+# Explorer fields the code never reads; dropped so cassettes stay small and stable.
 TRIMMED_KEYS = {
     "source_code",
     "additional_sources",
@@ -33,6 +33,16 @@ TRIMMED_KEYS = {
     "constructor_args",
     "decoded_constructor_args",
     "external_libraries",
+    # Volatile values that change on every recording and are never read.
+    "confirmations",
+    "confirmation_duration",
+    "exchange_rate",
+    "historic_exchange_rate",
+    "volume_24h",
+    "circulating_market_cap",
+    "holders_count",
+    "total_supply",
+    "icon_url",
 }
 
 

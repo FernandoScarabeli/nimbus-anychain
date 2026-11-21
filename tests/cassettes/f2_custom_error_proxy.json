@@ -3297,11 +3297,9 @@
   "body": {
    "has_error_in_internal_transactions": true,
    "block_number": 26395141,
-   "exchange_rate": "1683.33",
    "transaction_types": [
     "contract_call"
    ],
-   "historic_exchange_rate": "2017.3504775679344",
    "nonce": 851718,
    "timestamp": "2026-11-12T00:01:35.000000Z",
    "base_fee_per_gas": "79207138",
@@ -3441,14 +3439,9 @@
    "transaction_tag": null,
    "max_priority_fee_per_gas": "10000",
    "position": 185,
-   "confirmations": 71097,
    "token_transfers_overflow": false,
    "type": 2,
    "transaction_burnt_fee": "3416995933320",
-   "confirmation_duration": [
-    0,
-    12000.0
-   ],
    "revert_reason": {
     "method_call": "RelayFilled()",
     "method_id": "8f260c60",
@@ -3460,6 +3453,116 @@
    "is_pending_update": false,
    "raw_input": "0xdeff4b240000000000000000000000000000000000000000000000000000000000000060000000000000000000000000000000000000000000000000000000000000210500000000000000000000000007ae8551be970cb1cca11dd7a11f47ae82e70e6700000000000000000000000010420381a6047001e121842edcd4c31179a9de75000000000000000000000000496e168140a1769deffefc2beba51ef87e5da7eb0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000833589fcd6edb6e08f4c7c32d4f71b54bda02913000000000000000000000000a0b86991c6218b36c1d19d4a2e9eb0ce3606eb4800000000000000000000000000000000000000000000000000000000004c1a6c00000000000000000000000000000000000000000000000000000000004bbd990000000000000000000000000000000000000000000000000000000000002105000000000000000000000000000000000000000000000000000000000062599b000000000000000000000000000000000000000000000000000000006af524ee000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001800000000000000000000000000000000000000000000000000000000000000000",
    "priority_fee": "431400000"
+  }
+ },
+ "GET https://eth.blockscout.com/api/v2/transactions/0xb89f251566ba6216f219d301ad9d88d329c6f98cbedfbc8c2851aa96e558f858/internal-transactions": {
+  "status": 200,
+  "body": {
+   "items": [
+    {
+     "block_number": 26395141,
+     "created_contract": null,
+     "error": "Reverted",
+     "from": {
+      "ens_domain_name": null,
+      "hash": "0x5c7BCd6E7De5423a257D81B442095A1a6ced35C5",
+      "implementations": [
+       {
+        "address_hash": "0x456Ac26E5ec083EE9889eBa0d1a0A582502B8e84",
+        "name": "Ethereum_SpokePool"
+       }
+      ],
+      "is_contract": true,
+      "is_scam": false,
+      "is_verified": true,
+      "metadata": {
+       "tags": [
+        {
+         "meta": {
+          "bgColor": "#6DF8D7",
+          "projectName": "Across Protocol",
+          "tagUrl": "https://app.klerosscout.eth.limo/#/?registry=Single_Tags&itemdetails=0x5727384b871a3406810c22ea2f1bbb6544acf1c8c04e1fab1ad1c29e525f074a@0x66260c69d03837016d88c9877e61e08ef74c59f2",
+          "textColor": "#2F3237",
+          "tooltipDescription": "Across Protocol's official Ethereum Spoke Pool Proxy contract",
+          "tooltipUrl": "https://across.to/",
+          "verifiedDomains": [
+           "v2.across.to"
+          ]
+         },
+         "name": "Ethereum Spoke Pool Proxy",
+         "ordinal": 10,
+         "slug": "ethereum-spoke-pool-proxy",
+         "tagType": "name"
+        },
+        {
+         "meta": {
+          "tagIcon ": "https://blockscout-icons.s3.us-east-1.amazonaws.com/OLI_tag_logo.svg",
+          "textColor": "#C163D4",
+          "tooltipAttribution": "https://www.openlabelsinitiative.org?utm_source=blockscout",
+          "tooltipAttributionIcon": "https://blockscout-icons.s3.us-east-1.amazonaws.com/OLI_tag_logo.svg",
+          "tooltipDescription": "Provided by OLI"
+         },
+         "name": "ETH Spokepool",
+         "ordinal": 0,
+         "slug": "eth-spokepool",
+         "tagType": "name"
+        },
+        {
+         "meta": {
+          "appActionButtonText": "Across Protocol",
+          "appID": "across-protocol",
+          "bgColor": "#2F3237",
+          "tagIcon": "https://blockscout-content.s3.amazonaws.com/across-protocol.svg",
+          "tagUrl": "https://across.to/bridge?utm_source=Blockscout",
+          "textColor": "#6DF8D7",
+          "tooltipDescription": "Bridging method that combines an optimistic oracle, bonded relayers and single-sided liquidity pools to provide decentralized instant transactions from rollup chains to Ethereum mainnet.",
+          "tooltipTitle": "Across Protocol",
+          "tooltipUrl": "https://across.to/bridge"
+         },
+         "name": "Across Protocol",
+         "ordinal": 0,
+         "slug": "across-protocol",
+         "tagType": "protocol"
+        }
+       ]
+      },
+      "name": "ERC1967Proxy",
+      "private_tags": [],
+      "proxy_type": "eip1967",
+      "public_tags": [],
+      "reputation": "ok",
+      "watchlist_names": []
+     },
+     "gas_limit": "96000",
+     "index": 1,
+     "success": false,
+     "timestamp": "2026-11-12T00:01:35.000000Z",
+     "to": {
+      "ens_domain_name": null,
+      "hash": "0x456Ac26E5ec083EE9889eBa0d1a0A582502B8e84",
+      "implementations": [],
+      "is_contract": true,
+      "is_scam": false,
+      "is_verified": true,
+      "metadata": null,
+      "name": "Ethereum_SpokePool",
+      "private_tags": [],
+      "proxy_type": null,
+      "public_tags": [],
+      "reputation": "ok",
+      "watchlist_names": []
+     },
+     "transaction_hash": "0xb89f251566ba6216f219d301ad9d88d329c6f98cbedfbc8c2851aa96e558f858",
+     "transaction_index": 185,
+     "type": "delegatecall",
+     "value": "0"
+    }
+   ],
+   "meta": {
+    "message": null,
+    "status": 1
+   },
+   "next_page_params": null
   }
  },
  "GET https://eth.blockscout.com/api/v2/transactions/0xb89f251566ba6216f219d301ad9d88d329c6f98cbedfbc8c2851aa96e558f858/logs": {

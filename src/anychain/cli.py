@@ -19,7 +19,7 @@ from anychain.errors import AnychainError
 from anychain.llm.base import LLMClient, LLMError
 from anychain.llm.factory import llm_from_env
 from anychain.observability import setup_logging
-from anychain.render import render_diagnosis, render_facts
+from anychain.render import render_diagnosis, render_facts, render_grounding
 
 DEFAULT_NETWORK = "config/ethereum.yaml"
 
@@ -83,6 +83,9 @@ def _render_report(report: Report, show_facts: bool) -> str:
         parts.append(render_facts(report.facts))
         if report.diagnosis:
             parts.append(render_diagnosis(report.diagnosis))
+        grounding_text = render_grounding(report.grounding)
+        if grounding_text:
+            parts.append(grounding_text)
     if report.answer:
         parts.append(_render_answer(report.answer, report))
     if report.llm_error:

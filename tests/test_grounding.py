@@ -1,0 +1,163 @@
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from anychain.abi.decoder import DecodedRevert, RevertKind
+from anychain.abi.signatures import selector
+from anychain.config import RepositoryConfig
+from anychain.facts import (
+    CallFacts,
+    FailureFacts,
+    Gap,
+    Party,
+    TransactionFacts,
+    TxKind,
+    format_amount,
+)
+from anychain.grounding import Grounder, Severity, SnippetKind
+from anychain.repository import RepoCheckout, RepositoryCatalog
+
+VAULT = """\
+pragma solidity ^0.8.0;
+
+interface IVault {
+    function withdraw(uint256 amount) external;
+}
+
+contract Vault is IVault {
+    error Locked(uint256 until);
+    mapping(address => uint256) public balanceOf;
+    uint256 public unlockAt;
+
+    function withdraw(uint256 amount) external {
+        if (block.timestamp < unlockAt) revert Locked(unlockAt);
+        require(balanceOf[msg.sender] >= amount, "Vault: insufficient balance");
+        require(tx.origin == msg.sender, "Vault: no contracts");
+        balanceOf[msg.sender] -= amount;
+        (bool ok, ) = msg.sender.call{value: amount}("");
+        require(ok, "Vault: transfer failed");
+    }
+}
+"""
+SENDER = "0x" + "a1" * 20
+VAULT_ADDRESS = "0x" + "b2" * 20
+
+
+@pytest.fixture
+def catalog(tmp_path: Path) -> RepositoryCatalog:
+    origin = tmp_path / "origin"
+    (origin / "contracts").mkdir(parents=True)
+    (origin / "contracts" / "Vault.sol").write_text(VAULT)
+    for args in (
+        ["init", "-q"],
+        ["add", "."],
+        ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"],
+    ):
+        subprocess.run(["git", *args], cwd=origin, check=True)
+    config = RepositoryConfig(url="https://github.com/acme/vault", ref="HEAD")
+    return RepositoryCatalog([RepoCheckout(config, tmp_path / "cache", clone_url=str(origin))])
+
+
+def facts(revert: DecodedRevert | None, **extra: object) -> TransactionFacts:
+    values: dict[str, object] = {
+        "network": "Test",
+        "chain_id": 1,
+        "hash": "0x" + "00" * 32,
+        "status": "failed" if revert else "success",
+        "kind": TxKind.CONTRACT_CALL,
+        "block_number": 1,
+        "timestamp": None,
+        "sender": Party(address=SENDER),
+        "target": Party(address=VAULT_ADDRESS, label="Vault", is_contract=True),
+        "value": format_amount(0, 18, "ETH"),
+        "fee": None,
+        "gas_used": 1,
+        "gas_limit": 2,
+        "gas_price_gwei": "1",
+        "nonce": 0,
+        "call": CallFacts(
+            contract=VAULT_ADDRESS,
+            function="withdraw",
+            selector=selector("withdraw(uint256)"),
+            arguments={"amount": 5},
+        ),
+        "failure": FailureFacts(revert=revert) if revert else None,
+    }
+    values.update(extra)
+    return TransactionFacts.model_validate(values)
+
+
+def test_quotes_the_implementation_not_the_interface(catalog: RepositoryCatalog) -> None:
+    grounding = Grounder(catalog).ground(facts(None), ["Vault"])
+    (function,) = grounding.snippets
+    assert function.kind is SnippetKind.FUNCTION
+    assert function.contract == "Vault" and function.matched_by == "contract name and selector"
+    assert (function.start_line, function.end_line) == (12, 19)
+    assert "revert Locked" in function.code
+    assert function.url.endswith("contracts/Vault.sol#L12-L19")
+    assert "/blob/" in function.url and len(function.commit) == 40
+
+
+def test_finds_the_failing_require_inside_the_function(catalog: RepositoryCatalog) -> None:
+    revert = DecodedRevert(
+        kind=RevertKind.ERROR_STRING, raw="0x08c379a0", message="Vault: insufficient balance"
+    )
+    grounding = Grounder(catalog).ground(facts(revert), ["Vault"])
+    site = next(s for s in grounding.snippets if s.kind is SnippetKind.REVERT_SITE)
+    assert site.url.endswith("#L14")
+    assert "require(balanceOf[msg.sender] >= amount" in site.code
+
+
+def test_custom_error_definition_and_revert_site(catalog: RepositoryCatalog) -> None:
+    revert = DecodedRevert(kind=RevertKind.CUSTOM_ERROR, raw="0x", name="Locked")
+    grounding = Grounder(catalog).ground(facts(revert), ["Vault"])
+    kinds = [s.kind for s in grounding.snippets]
+    assert kinds == [SnippetKind.FUNCTION, SnippetKind.ERROR_DEFINITION, SnippetKind.REVERT_SITE]
+    assert grounding.snippets[1].code.strip() == "error Locked(uint256 until);"
+
+
+def test_security_notes_link_to_lines(catalog: RepositoryCatalog) -> None:
+    grounding = Grounder(catalog).ground(facts(None), ["Vault"])
+    titles = {note.title: note for note in grounding.security_notes}
+    origin = titles["Uses tx.origin in withdraw"]
+    assert origin.severity is Severity.WARNING and origin.url and origin.url.endswith("#L15")
+    assert "Sends native currency with a low-level call in withdraw" in titles
+    assert any("reentrancy guard" in title for title in titles)
+
+
+def test_selector_only_match_is_labeled(catalog: RepositoryCatalog) -> None:
+    grounding = Grounder(catalog).ground(facts(None), ["SomethingElse"])
+    assert grounding.snippets[0].matched_by == "selector only"
+
+
+def test_fact_based_notes_without_repositories() -> None:
+    proxy_target = Party(address=VAULT_ADDRESS, label="Proxy", implementation="0x" + "c3" * 20)
+    approve = CallFacts(
+        contract=VAULT_ADDRESS,
+        function="approve",
+        arguments={"spender": SENDER, "value": 2**256 - 1},
+    )
+    unverified = facts(
+        None,
+        target=proxy_target,
+        call=approve,
+        gaps=[Gap(topic="abi", detail="No ABI found")],
+        sender=Party(address=SENDER, flagged_as_scam=True),
+    )
+    titles = [
+        note.title for note in Grounder(RepositoryCatalog([])).ground(unverified, []).security_notes
+    ]
+    assert titles == [
+        "Upgradeable proxy",
+        "Executed code is not verified",
+        "Unlimited token approval",
+        "Address flagged by the explorer",
+    ]
+
+
+def test_missing_function_becomes_a_gap(catalog: RepositoryCatalog) -> None:
+    other = CallFacts(contract=VAULT_ADDRESS, function="deposit", selector="0xd0e30db0")
+    grounding = Grounder(catalog).ground(facts(None, call=other), ["Vault"])
+    assert grounding.snippets == []
+    assert grounding.gaps and "No source for deposit" in grounding.gaps[0].detail

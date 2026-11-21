@@ -11,6 +11,7 @@ from anychain.facts import Party, TransactionFacts, Transfer
 
 if TYPE_CHECKING:
     from anychain.diagnosis import Diagnosis
+    from anychain.grounding import Grounding
 
 MAX_ARG_CHARS = 120
 
@@ -138,4 +139,25 @@ def render_diagnosis(diagnosis: Diagnosis) -> str:
         for check in diagnosis.state_checks:
             lines.append(f"  - {check.description}: {check.result}")
             lines.append(f"    {check.note}")
+    return "\n".join(lines)
+
+
+def render_grounding(grounding: Grounding) -> str:
+    lines = []
+    for snippet in grounding.snippets:
+        where = f"{snippet.contract}.{snippet.name}" if snippet.contract else snippet.name
+        lines.append(f"Source: {where} [{snippet.kind}, matched by {snippet.matched_by}]")
+        lines.append(f"  {snippet.url}")
+        numbered = snippet.code.splitlines()
+        lines += [f"  {snippet.start_line + n:>5} | {text}" for n, text in enumerate(numbered)]
+        if snippet.truncated:
+            lines.append("        | ... (truncated)")
+    if grounding.security_notes:
+        lines.append("Security notes (pattern-based, not an audit):")
+        for note in grounding.security_notes:
+            lines.append(f"  - [{note.severity}] {note.title}: {note.detail}")
+            if note.url:
+                lines.append(f"    {note.url}")
+    for gap in grounding.gaps:
+        lines.append(f"  - [{gap.topic}] {gap.detail}")
     return "\n".join(lines)

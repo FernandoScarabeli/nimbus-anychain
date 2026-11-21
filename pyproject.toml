@@ -5,6 +5,8 @@ description = "Network-agnostic assistant that explains and diagnoses EVM transa
 license = "MIT"
 requires-python = ">=3.12"
 dependencies = [
+    "eth-abi>=6.0.0",
+    "eth-hash[pycryptodome]>=0.8.0",
     "httpx>=0.28.1",
     "pydantic>=2.14.4",
     "python-dotenv>=1.2.4",

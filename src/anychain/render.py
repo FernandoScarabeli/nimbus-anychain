@@ -11,6 +11,7 @@ from anychain.facts import Party, TransactionFacts, Transfer
 
 if TYPE_CHECKING:
     from anychain.diagnosis import Diagnosis
+    from anychain.gas import GasNote
     from anychain.grounding import Grounding
 
 MAX_ARG_CHARS = 120
@@ -106,6 +107,28 @@ def render_facts(facts: TransactionFacts) -> str:
 
     lines.append("\nSources:")
     lines += [f"  [{source.id}] {source.title}: {source.url}" for source in facts.sources]
+    return "\n".join(lines)
+
+
+def render_related(facts: TransactionFacts) -> str:
+    if not facts.related:
+        return ""
+    lines = [f"Sender's nearby transactions (nonce {facts.nonce}):"]
+    for item in facts.related:
+        target = address(item.to, item.to_label)
+        same = "  <- same call" if item.same_call else ""
+        lines.append(
+            f"  nonce {item.nonce} ({item.position}) {item.status:<7} "
+            f"{item.method or 'transfer'} -> {target}{same}"
+        )
+    return "\n".join(lines)
+
+
+def render_gas(notes: list[GasNote]) -> str:
+    if not notes:
+        return ""
+    lines = ["Gas notes:"]
+    lines += [f"  - [{note.audience}] {note.title}: {note.detail}" for note in notes]
     return "\n".join(lines)
 
 

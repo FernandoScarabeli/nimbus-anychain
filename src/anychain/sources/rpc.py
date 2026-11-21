@@ -119,6 +119,8 @@ def _parse_transaction(
         gas_price=_hex(receipt.get("effectiveGasPrice")) if receipt else _hex(tx.get("gasPrice")),
         fee=fee,
         type=_hex(tx.get("type")),
+        max_fee=_hex(tx.get("maxFeePerGas")),
+        max_priority_fee=_hex(tx.get("maxPriorityFeePerGas")),
     )
 
 

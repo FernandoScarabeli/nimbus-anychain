@@ -1,4 +1,812 @@
 {
+ "GET https://eth.blockscout.com/api/v2/addresses/0x5e0a70ee786cf7d4ecdce249314329465b691d44/transactions?filter=from&block_number=26395440&index=0&items_count=50": {
+  "status": 200,
+  "body": {
+   "items": [
+    {
+     "hash": "0x629f34859bdfae108fc792dfc5eb3597d68b46e59d68e2ff8e3e26cffbe2e681",
+     "method": null,
+     "block_number": 26395359,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:45:23.000000Z",
+     "nonce": 2141,
+     "to": {
+      "hash": "0xad36dB33F290C782b255Ee8C45c55Bf17ffCa582",
+      "name": null
+     },
+     "fee": {
+      "type": "actual",
+      "value": "1777532967000"
+     }
+    },
+    {
+     "hash": "0x2a9f5c2ec4631caed223eecb3aee9fa297150abd876c63c2d2496c6f7ef47db0",
+     "method": "swapExactETHForTokens",
+     "block_number": 26395358,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:45:11.000000Z",
+     "nonce": 2140,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "12593941148146"
+     }
+    },
+    {
+     "hash": "0x059459652ff259fa1049b47aa2b4c1bccf7c78c91e9be126cfa4ea38ffe48161",
+     "method": "swapExactETHForTokens",
+     "block_number": 26395329,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:39:23.000000Z",
+     "nonce": 2139,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "10230201743064"
+     }
+    },
+    {
+     "hash": "0x43c2058ee95869e7eca1945fc6bd4f44da7fdb999a986d0f1115c02ff0ae4d0b",
+     "method": "swapExactETHForTokens",
+     "block_number": 26395140,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:01:23.000000Z",
+     "nonce": 2138,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "13080327134850"
+     }
+    },
+    {
+     "hash": "0xe6955510bb6664c614ccad1e40e2af386687809b35561307920a109afc646a96",
+     "method": "swapExactETHForTokens",
+     "block_number": 26395016,
+     "status": "ok",
+     "timestamp": "2026-11-11T23:36:35.000000Z",
+     "nonce": 2137,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "19371603023451"
+     }
+    },
+    {
+     "hash": "0x37b693c5ac87e7e8969072f2f64a396a76cfa064a1c18acca408a758c45f9cf7",
+     "method": null,
+     "block_number": 26394849,
+     "status": "ok",
+     "timestamp": "2026-11-11T23:03:11.000000Z",
+     "nonce": 2136,
+     "to": {
+      "hash": "0xaa73554681772925ba50C531797cf1471578d2B9",
+      "name": null
+     },
+     "fee": {
+      "type": "actual",
+      "value": "3369674385000"
+     }
+    },
+    {
+     "hash": "0xa85e940c954cb963e227e810a887513a18d4a0a9c09f79a5e85a7af253b1b0c4",
+     "method": "swapExactETHForTokens",
+     "block_number": 26394848,
+     "status": "ok",
+     "timestamp": "2026-11-11T23:02:59.000000Z",
+     "nonce": 2135,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "18569537916735"
+     }
+    },
+    {
+     "hash": "0xf2ffa22aa00163932261f8c5758e96178edc12b15622287d1cde14f54badc74d",
+     "method": "swapExactETHForTokens",
+     "block_number": 26394635,
+     "status": "ok",
+     "timestamp": "2026-11-11T22:20:23.000000Z",
+     "nonce": 2134,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "25661547544519"
+     }
+    },
+    {
+     "hash": "0x76bba7eca80c180c1f7cd3e0793b3ec0f19ff4feb3ffae0c1f8928a0a647a1f0",
+     "method": "swapExactETHForTokens",
+     "block_number": 26394523,
+     "status": "ok",
+     "timestamp": "2026-11-11T21:57:59.000000Z",
+     "nonce": 2133,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "16698609442271"
+     }
+    },
+    {
+     "hash": "0xc0d4cc06da396d11284b9d8f2da9a3bc4d91a62615c2fafe4bcabd20174e69c6",
+     "method": "swapExactETHForTokens",
+     "block_number": 26394309,
+     "status": "ok",
+     "timestamp": "2026-11-11T21:15:11.000000Z",
+     "nonce": 2132,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "25863234873700"
+     }
+    },
+    {
+     "hash": "0x07bb7bca78e5faaadcec1697310731e9c9f97395b4f8c2e95994e1ccbeed0a50",
+     "method": null,
+     "block_number": 26394077,
+     "status": "ok",
+     "timestamp": "2026-11-11T20:28:47.000000Z",
+     "nonce": 2131,
+     "to": {
+      "hash": "0xaa73554681772925ba50C531797cf1471578d2B9",
+      "name": null
+     },
+     "fee": {
+      "type": "actual",
+      "value": "4095742917000"
+     }
+    },
+    {
+     "hash": "0xbdb6db643b4991f6a7f36378d41ceb051941424cc40d5f20dde1e100f37008c1",
+     "method": "swapExactETHForTokens",
+     "block_number": 26394076,
+     "status": "ok",
+     "timestamp": "2026-11-11T20:28:35.000000Z",
+     "nonce": 2130,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "22597138815120"
+     }
+    },
+    {
+     "hash": "0x870616bea6c5b61c79d965b0a106ff1894c8f9516ae597f34b8e6847b40429bb",
+     "method": null,
+     "block_number": 26393953,
+     "status": "ok",
+     "timestamp": "2026-11-11T20:03:59.000000Z",
+     "nonce": 2129,
+     "to": {
+      "hash": "0xaa73554681772925ba50C531797cf1471578d2B9",
+      "name": null
+     },
+     "fee": {
+      "type": "actual",
+      "value": "4668442506000"
+     }
+    },
+    {
+     "hash": "0x31872b98151bde05b1160ce63c2951a01dea80bc15558de53024c3868c93fd48",
+     "method": "swapExactETHForTokens",
+     "block_number": 26393952,
+     "status": "ok",
+     "timestamp": "2026-11-11T20:03:47.000000Z",
+     "nonce": 2128,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "25756855673493"
+     }
+    },
+    {
+     "hash": "0x50a7a907ecccef33bbd0416e3f1a49673319958001dcde2bd0458552cd23efea",
+     "method": null,
+     "block_number": 26393525,
+     "status": "ok",
+     "timestamp": "2026-11-11T18:37:59.000000Z",
+     "nonce": 2127,
+     "to": {
+      "hash": "0xaa73554681772925ba50C531797cf1471578d2B9",
+      "name": null
+     },
+     "fee": {
+      "type": "actual",
+      "value": "4517751735000"
+     }
+    },
+    {
+     "hash": "0xcde0456301fa4f79f16a43b4bbd503da92580af6bb6fb56d9ec3f2ec6c054264",
+     "method": "swapExactETHForTokens",
+     "block_number": 26393524,
+     "status": "ok",
+     "timestamp": "2026-11-11T18:37:35.000000Z",
+     "nonce": 2126,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "24925456925720"
+     }
+    },
+    {
+     "hash": "0x0f33104ecb10cebee8c04b45a5a94c73e713091580e3ae6bacabde15093c6580",
+     "method": null,
+     "block_number": 26392035,
+     "status": "ok",
+     "timestamp": "2026-11-11T13:39:11.000000Z",
+     "nonce": 2125,
+     "to": {
+      "hash": "0x9F057C5cfa9D18F2A5080Ee2E7C65ed8B415c063",
+      "name": null
+     },
+     "fee": {
+      "type": "actual",
+      "value": "3301595262000"
+     }
+    },
+    {
+     "hash": "0x40102469220e11dd3bc993b96ed855a778ad1e8121b4602318d0d0359db4f8b5",
+     "method": "swapExactETHForTokens",
+     "block_number": 26392034,
+     "status": "ok",
+     "timestamp": "2026-11-11T13:38:59.000000Z",
+     "nonce": 2124,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "18215647881261"
+     }
+    },
+    {
+     "hash": "0x40320965a6d706cdf58e74d9bf590ed015fd8e6b83acf5ca82b5790077221b4e",
+     "method": "swapExactETHForTokens",
+     "block_number": 26391849,
+     "status": "ok",
+     "timestamp": "2026-11-11T13:01:59.000000Z",
+     "nonce": 2123,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "13780979962800"
+     }
+    },
+    {
+     "hash": "0x440ed6f207a2b2270c07cc5e6d8d92bd565140984151a75287223610282278e1",
+     "method": null,
+     "block_number": 26391736,
+     "status": "ok",
+     "timestamp": "2026-11-11T12:39:23.000000Z",
+     "nonce": 2122,
+     "to": {
+      "hash": "0xF0eC393C4aEa3066dBcdb78b0b537B2591e53B8a",
+      "name": null
+     },
+     "fee": {
+      "type": "actual",
+      "value": "2446190397000"
+     }
+    },
+    {
+     "hash": "0x0972a27ea828f042925605172d7adfa85d64389fcdde76a698e124f67746b54b",
+     "method": "swapExactETHForTokens",
+     "block_number": 26391735,
+     "status": "ok",
+     "timestamp": "2026-11-11T12:39:11.000000Z",
+     "nonce": 2121,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "13496185617086"
+     }
+    },
+    {
+     "hash": "0x4ed178bb7d2247ef8699239f0c2c2d558f4d38685f28c7c3469fea44cb5d5a3f",
+     "method": null,
+     "block_number": 26390796,
+     "status": "ok",
+     "timestamp": "2026-11-11T09:30:47.000000Z",
+     "nonce": 2120,
+     "to": {
+      "hash": "0x3d5Fe6Df660C49Ec3268573d17297a0B74364cEF",
+      "name": null
+     },
+     "fee": {
+      "type": "actual",
+      "value": "1734601428000"
+     }
+    },
+    {
+     "hash": "0xc6f226f300e461e56c3bb076b4d50f2a7e56a18a6e0feb9eedcb75731e22ce93",
+     "method": "swapExactETHForTokens",
+     "block_number": 26390795,
+     "status": "ok",
+     "timestamp": "2026-11-11T09:30:35.000000Z",
+     "nonce": 2119,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "12300947221439"
+     }
+    },
+    {
+     "hash": "0xed68aaae1c7ab1ea0618ad50a3c0d51e283a29e81b116fdf9576f250dfb4c184",
+     "method": "swapExactETHForTokens",
+     "block_number": 26390415,
+     "status": "ok",
+     "timestamp": "2026-11-11T08:14:23.000000Z",
+     "nonce": 2118,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "8227222712700"
+     }
+    },
+    {
+     "hash": "0xfb9454c12ee3989540ee70efdf351a973e4fe83f87bf934e0987c3677e516c70",
+     "method": null,
+     "block_number": 26390288,
+     "status": "ok",
+     "timestamp": "2026-11-11T07:48:59.000000Z",
+     "nonce": 2117,
+     "to": {
+      "hash": "0xaa73554681772925ba50C531797cf1471578d2B9",
+      "name": null
+     },
+     "fee": {
+      "type": "actual",
+      "value": "1229859183000"
+     }
+    },
+    {
+     "hash": "0x9b60ae601161ed928b2766c6d99f8256a44d063d481c1260d38d01f39591b726",
+     "method": "swapExactETHForTokens",
+     "block_number": 26390287,
+     "status": "ok",
+     "timestamp": "2026-11-11T07:48:47.000000Z",
+     "nonce": 2116,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "6781446808128"
+     }
+    },
+    {
+     "hash": "0x7d409f47cfdb2684646de4df9874f3856f59cf901c22ce9afbc0e32440dbf8b2",
+     "method": "swapExactETHForTokens",
+     "block_number": 26390157,
+     "status": "ok",
+     "timestamp": "2026-11-11T07:22:47.000000Z",
+     "nonce": 2115,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "6757972021768"
+     }
+    },
+    {
+     "hash": "0x66b367d087636596414865f36f21b0d1546984b22c979e5e0c9d9e2183701858",
+     "method": "swapExactETHForTokens",
+     "block_number": 26389978,
+     "status": "ok",
+     "timestamp": "2026-11-11T06:46:59.000000Z",
+     "nonce": 2114,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "8622652932547"
+     }
+    },
+    {
+     "hash": "0x656ad8aa5e05ad6ad5a24805aa617ee6caecb2ba67fb1959d85950a71fb23ae1",
+     "method": "swapExactETHForTokens",
+     "block_number": 26389823,
+     "status": "ok",
+     "timestamp": "2026-11-11T06:15:23.000000Z",
+     "nonce": 2113,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "7068372489441"
+     }
+    },
+    {
+     "hash": "0x10495df13dea2ca8fd8c266c6b765b17653656982ca68dc57aaedfac75326e44",
+     "method": "swapExactETHForTokens",
+     "block_number": 26389685,
+     "status": "ok",
+     "timestamp": "2026-11-11T05:47:35.000000Z",
+     "nonce": 2112,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "7492171229073"
+     }
+    },
+    {
+     "hash": "0xd58626cc88d60e459e990c6c764ddca22b7310629942ecd80d1112bece0a2b68",
+     "method": "swapExactETHForTokens",
+     "block_number": 26389488,
+     "status": "ok",
+     "timestamp": "2026-11-11T05:08:11.000000Z",
+     "nonce": 2111,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "8625991102446"
+     }
+    },
+    {
+     "hash": "0x6b2c828cc70c0b072394625d965fbb49f9dee8f78f5d28be6a944c5893c1fd6b",
+     "method": "swapExactETHForTokens",
+     "block_number": 26389397,
+     "status": "ok",
+     "timestamp": "2026-11-11T04:49:47.000000Z",
+     "nonce": 2110,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "7520432858565"
+     }
+    },
+    {
+     "hash": "0xb0295beb3e4b44fda696aa1f53eff78a36981aec7d5b0f14fd27141f89db4723",
+     "method": "swapExactETHForTokens",
+     "block_number": 26389219,
+     "status": "ok",
+     "timestamp": "2026-11-11T04:13:35.000000Z",
+     "nonce": 2109,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "7284365747504"
+     }
+    },
+    {
+     "hash": "0x10b34d36d8e7d693c18cf42aa56cfa89e9d6d34ac757d30f60f0f4ad0dce00fb",
+     "method": "swapExactETHForTokens",
+     "block_number": 26389049,
+     "status": "ok",
+     "timestamp": "2026-11-11T03:39:11.000000Z",
+     "nonce": 2108,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "6847630691047"
+     }
+    },
+    {
+     "hash": "0xe72576b460b84d6cefd7970e194ade3c76c0b8f3b9a189b0a50ef995b6757341",
+     "method": "swapExactETHForTokens",
+     "block_number": 26388947,
+     "status": "ok",
+     "timestamp": "2026-11-11T03:18:47.000000Z",
+     "nonce": 2107,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "8082647167178"
+     }
+    },
+    {
+     "hash": "0x8672cca5382ec030de1c5670097af2486ff77d4eb4bd9f9afc87314078c04efa",
+     "method": null,
+     "block_number": 26388759,
+     "status": "ok",
+     "timestamp": "2026-11-11T02:41:11.000000Z",
+     "nonce": 2106,
+     "to": {
+      "hash": "0x51dBbbE90103ACb4C9EdA17Af851Fe1c0183493A",
+      "name": null
+     },
+     "fee": {
+      "type": "actual",
+      "value": "1580379003000"
+     }
+    },
+    {
+     "hash": "0x223fb9b64c6d1605523100e458b462f8fba997b96005cebca59c1221e46a9fcf",
+     "method": "swapExactETHForTokens",
+     "block_number": 26388758,
+     "status": "ok",
+     "timestamp": "2026-11-11T02:40:59.000000Z",
+     "nonce": 2105,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "8714214006099"
+     }
+    },
+    {
+     "hash": "0x568776428d851ea58fc204c15339585f690698418435eb190d85df5d6ba142ad",
+     "method": null,
+     "block_number": 26388590,
+     "status": "ok",
+     "timestamp": "2026-11-11T02:07:23.000000Z",
+     "nonce": 2104,
+     "to": {
+      "hash": "0x584a565868F3be5b6B39Be065586B8bC0BC42617",
+      "name": null
+     },
+     "fee": {
+      "type": "actual",
+      "value": "1336397958000"
+     }
+    },
+    {
+     "hash": "0xd9c01b56e3f5a3c28db321db2015b0f72767125d7c07fbff62aa544ade2fd90f",
+     "method": "swapExactETHForTokens",
+     "block_number": 26388589,
+     "status": "ok",
+     "timestamp": "2026-11-11T02:07:11.000000Z",
+     "nonce": 2103,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "7373209149469"
+     }
+    },
+    {
+     "hash": "0x5f8c63422a502ea7e618a7203b8cef1a94206c0799a095ce093d98aeb522d416",
+     "method": null,
+     "block_number": 26388454,
+     "status": "ok",
+     "timestamp": "2026-11-11T01:39:47.000000Z",
+     "nonce": 2102,
+     "to": {
+      "hash": "0x9F057C5cfa9D18F2A5080Ee2E7C65ed8B415c063",
+      "name": null
+     },
+     "fee": {
+      "type": "actual",
+      "value": "1550452617000"
+     }
+    },
+    {
+     "hash": "0xd0e746a140b157fcb95f92b0132ae44447d0c3ea1af713aa507e6aa652ea243c",
+     "method": "swapExactETHForTokens",
+     "block_number": 26388453,
+     "status": "ok",
+     "timestamp": "2026-11-11T01:39:35.000000Z",
+     "nonce": 2101,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "8554198045281"
+     }
+    },
+    {
+     "hash": "0xa06a9539715922f2f9d08aeeee082d3e4e1f377763b8b9181efbc811b46c53eb",
+     "method": null,
+     "block_number": 26388371,
+     "status": "ok",
+     "timestamp": "2026-11-11T01:23:11.000000Z",
+     "nonce": 2100,
+     "to": {
+      "hash": "0xF0eC393C4aEa3066dBcdb78b0b537B2591e53B8a",
+      "name": null
+     },
+     "fee": {
+      "type": "actual",
+      "value": "1383112899000"
+     }
+    },
+    {
+     "hash": "0xf5575cbed546a0cda6c2eba35437a0e9e6ea965759e1eb8244a02aec937816a2",
+     "method": "swapExactETHForTokens",
+     "block_number": 26388370,
+     "status": "ok",
+     "timestamp": "2026-11-11T01:22:59.000000Z",
+     "nonce": 2099,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "7630945327417"
+     }
+    },
+    {
+     "hash": "0xc16f634a4fd7f07e83fc6dd01a1b653d61466f16503b469013d37367ae160e84",
+     "method": null,
+     "block_number": 26388161,
+     "status": "ok",
+     "timestamp": "2026-11-11T00:40:59.000000Z",
+     "nonce": 2098,
+     "to": {
+      "hash": "0xA3E03fCc3a1Abf658D8b38638f0350F319e59B6a",
+      "name": null
+     },
+     "fee": {
+      "type": "actual",
+      "value": "1709537907000"
+     }
+    },
+    {
+     "hash": "0x2157bdf7d3f48ad4f0d1e149e0211a9c9ac7958b8d61430535ba1a8e13957bed",
+     "method": "swapExactETHForTokens",
+     "block_number": 26388159,
+     "status": "ok",
+     "timestamp": "2026-11-11T00:40:35.000000Z",
+     "nonce": 2097,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "9431906301715"
+     }
+    },
+    {
+     "hash": "0x05de87971c344f6700cba95471978252cd3b59d76b1615ec911d3d0a1bbd698a",
+     "method": null,
+     "block_number": 26388019,
+     "status": "ok",
+     "timestamp": "2026-11-11T00:12:35.000000Z",
+     "nonce": 2096,
+     "to": {
+      "hash": "0xa6fd9a212c60d69EAC4978349687DA587FbFEfcD",
+      "name": null
+     },
+     "fee": {
+      "type": "actual",
+      "value": "1381894542000"
+     }
+    },
+    {
+     "hash": "0x4b56ee4dd4a75015ea6d37c07e1897ae1ea2238210cf52bd398c2161d504cbb5",
+     "method": "swapExactETHForTokens",
+     "block_number": 26388018,
+     "status": "ok",
+     "timestamp": "2026-11-11T00:12:23.000000Z",
+     "nonce": 2095,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "7624222188716"
+     }
+    },
+    {
+     "hash": "0x4c756da0d6bcb9737e1eacb96e20f10a38cd56dcdbc217dcfdf003b54eaa0bf4",
+     "method": null,
+     "block_number": 26387906,
+     "status": "ok",
+     "timestamp": "2026-11-10T23:49:59.000000Z",
+     "nonce": 2094,
+     "to": {
+      "hash": "0xaa73554681772925ba50C531797cf1471578d2B9",
+      "name": null
+     },
+     "fee": {
+      "type": "actual",
+      "value": "1526955780000"
+     }
+    },
+    {
+     "hash": "0xd80909fdcd170b6b7777ee974a080705e7c3751c8cad22affea5a9e769b78b88",
+     "method": "swapExactETHForTokens",
+     "block_number": 26387905,
+     "status": "ok",
+     "timestamp": "2026-11-10T23:49:47.000000Z",
+     "nonce": 2093,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "8423713537690"
+     }
+    },
+    {
+     "hash": "0x9affefb9e3cfc3779ee0d7fefc3bd881e9c4b6fb7970057011625caf2d124ad3",
+     "method": null,
+     "block_number": 26387615,
+     "status": "ok",
+     "timestamp": "2026-11-10T22:51:23.000000Z",
+     "nonce": 2092,
+     "to": {
+      "hash": "0xaa73554681772925ba50C531797cf1471578d2B9",
+      "name": null
+     },
+     "fee": {
+      "type": "actual",
+      "value": "1357765857000"
+     }
+    }
+   ],
+   "next_page_params": null
+  }
+ },
  "GET https://eth.blockscout.com/api/v2/smart-contracts/0x7a250d5630b4cf539739df2c5dacb4c659f2488d": {
   "status": 200,
   "body": {
@@ -2662,13 +3470,13 @@
       "circulating_supply": "2173005.193757069",
       "decimals": "18",
       "exchange_rate": "1683.63",
-      "holders_count": "3353043",
+      "holders_count": "3353036",
       "icon_url": "https://assets.coingecko.com/coins/images/2518/small/weth.png?1696503332",
       "name": "WETH",
       "new_ui_multiplier": null,
       "reputation": "ok",
       "symbol": "WETH",
-      "total_supply": "2174160574997982862488105",
+      "total_supply": "2171723302867735941414427",
       "type": "ERC-20",
       "ui_multiplier": null,
       "ui_multiplier_effective_at": null,
@@ -2790,13 +3598,13 @@
       "circulating_supply": "2173005.193757069",
       "decimals": "18",
       "exchange_rate": "1683.63",
-      "holders_count": "3353043",
+      "holders_count": "3353036",
       "icon_url": "https://assets.coingecko.com/coins/images/2518/small/weth.png?1696503332",
       "name": "WETH",
       "new_ui_multiplier": null,
       "reputation": "ok",
       "symbol": "WETH",
-      "total_supply": "2174160574997982862488105",
+      "total_supply": "2171723302867735941414427",
       "type": "ERC-20",
       "ui_multiplier": null,
       "ui_multiplier_effective_at": null,

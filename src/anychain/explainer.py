@@ -39,6 +39,7 @@ from anychain.facts import (
     Gap,
     InternalCallFacts,
     Party,
+    RelatedTxFacts,
     SourceKind,
     SourceRegistry,
     TransactionFacts,
@@ -59,6 +60,10 @@ from anychain.models import (
 log = logging.getLogger(__name__)
 
 TX_HASH = re.compile(r"^0x[0-9a-fA-F]{64}$")
+# Neighbourhood of the analyzed transaction in the sender's history.
+RELATED_NONCES_BEFORE = 3
+RELATED_NONCES_AFTER = 5
+RELATED_BLOCKS_AFTER = 300  # about an hour on Ethereum; enough to catch a retry
 
 
 class TransactionNotFoundError(AnychainError):
@@ -114,6 +119,8 @@ class TransactionExplainer:
             gas_used=data.tx.gas_used,
             gas_limit=data.tx.gas_limit,
             gas_price_gwei=_gwei(data.tx.gas_price),
+            base_fee_gwei=_gwei(data.tx.base_fee),
+            priority_fee_gwei=_gwei(_tip(data.tx)),
             nonce=data.tx.nonce,
             call=call,
             transfers=transfers,
@@ -122,6 +129,7 @@ class TransactionExplainer:
             if data.internal_calls is not None
             else None,
             failure=failure,
+            related=self._related(data, sources, gaps),
             gaps=_dedupe(gaps),
             sources=sources.all(),
         )
@@ -202,6 +210,56 @@ class TransactionExplainer:
         except UpstreamError as exc:
             gaps.append(Gap(topic="internal calls", detail=f"Internal calls unavailable: {exc}"))
             return None
+
+    def _related(
+        self, data: _Collected, sources: SourceRegistry, gaps: list[Gap]
+    ) -> list[RelatedTxFacts]:
+        """The sender's transactions just before and after this one (retries, approvals)."""
+        tx = data.tx
+        if data.explorer_tx is None or tx.nonce is None or tx.block_number is None:
+            return []
+        try:
+            listed = self.ctx.explorer.sent_transactions(
+                tx.sender, tx.block_number + RELATED_BLOCKS_AFTER
+            )
+        except UpstreamError as exc:
+            gaps.append(
+                Gap(topic="related", detail=f"Sender's other transactions unavailable: {exc}")
+            )
+            return []
+        source = sources.add(
+            SourceKind.EXPLORER,
+            "Sender's transactions on the explorer",
+            self.ctx.explorer.address_url(tx.sender),
+        )
+        currency = self.ctx.config.native_currency
+        window = range(tx.nonce - RELATED_NONCES_BEFORE, tx.nonce + RELATED_NONCES_AFTER + 1)
+        method = data.explorer_tx.method
+        related = []
+        for item in sorted(listed, key=lambda item: item.nonce or 0):
+            if item.hash == tx.hash or item.nonce is None or item.nonce not in window:
+                continue
+            seconds = None
+            if item.timestamp and tx.timestamp:
+                seconds = int((item.timestamp - tx.timestamp).total_seconds())
+            related.append(
+                RelatedTxFacts(
+                    hash=item.hash,
+                    nonce=item.nonce,
+                    position="before" if item.nonce < tx.nonce else "after",
+                    status=item.status.value,
+                    method=item.method,
+                    to=item.to,
+                    to_label=item.to_label,
+                    same_call=item.to == tx.to and bool(method) and item.method == method,
+                    seconds_apart=seconds,
+                    fee=format_amount(item.fee, currency.decimals, currency.symbol)
+                    if item.fee is not None
+                    else None,
+                    sources=[source],
+                )
+            )
+        return related
 
     def _is_contract(self, address: str | None) -> bool | None:
         if not address:
@@ -567,6 +625,12 @@ def _kind(tx: Transaction, target: AddressInfo | None) -> TxKind:
     if tx.input in ("0x", "") and not (target and target.is_contract):
         return TxKind.NATIVE_TRANSFER
     return TxKind.CONTRACT_CALL
+
+
+def _tip(tx: Transaction) -> int | None:
+    if tx.gas_price is None or tx.base_fee is None:
+        return None
+    return max(tx.gas_price - tx.base_fee, 0)
 
 
 def _gwei(wei: int | None) -> str | None:

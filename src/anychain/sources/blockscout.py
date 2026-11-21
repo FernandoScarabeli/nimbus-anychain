@@ -18,6 +18,7 @@ from anychain.models import (
     Implementation,
     InternalCall,
     Log,
+    RelatedTransaction,
     RevertInfo,
     TokenInfo,
     Transaction,
@@ -112,6 +113,38 @@ class BlockscoutClient:
             type=data.get("type"),
         )
 
+    def sent_transactions(
+        self, address: str, up_to_block: int, limit: int = 50
+    ) -> list[RelatedTransaction]:
+        """Transactions sent by ``address`` at or before ``up_to_block``, newest first.
+
+        Blockscout pages by keyset (block number, index), so starting the page at a given
+        block reads the neighbourhood of a transaction even for very busy senders.
+        """
+        params = {
+            "filter": "from",
+            "block_number": up_to_block,
+            "index": 0,
+            "items_count": limit,
+        }
+        page = self._http.get_json(
+            SERVICE, self.api_url(f"addresses/{address}/transactions"), params=params
+        )
+        return [
+            RelatedTransaction(
+                hash=_lower(item["hash"]),
+                nonce=item.get("nonce"),
+                block_number=item.get("block_number"),
+                timestamp=_timestamp(item.get("timestamp")),
+                status=_status(item.get("status")),
+                method=item.get("method"),
+                to=_lower_opt(_hash(item.get("to"))),
+                to_label=(item.get("to") or {}).get("name"),
+                fee=_int((item.get("fee") or {}).get("value")),
+            )
+            for item in page.get("items") or []
+        ]
+
     def _paginate(self, path: str) -> list[dict[str, Any]]:
         items: list[dict[str, Any]] = []
         params: dict[str, Any] | None = None
@@ -142,6 +175,9 @@ def _parse_transaction(data: dict[str, Any]) -> ExplorerTransaction:
         gas_price=_int(data.get("gas_price")),
         fee=_int(fee),
         type=data.get("type"),
+        base_fee=_int(data.get("base_fee_per_gas")),
+        max_fee=_int(data.get("max_fee_per_gas")),
+        max_priority_fee=_int(data.get("max_priority_fee_per_gas")),
     )
     return ExplorerTransaction(
         tx=tx,
@@ -149,6 +185,7 @@ def _parse_transaction(data: dict[str, Any]) -> ExplorerTransaction:
         target=_address_info(data["to"]) if data.get("to") else None,
         revert=_revert(data.get("revert_reason")),
         result=data.get("result"),
+        method=data.get("method"),
     )
 
 

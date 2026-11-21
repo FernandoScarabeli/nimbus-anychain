@@ -55,6 +55,21 @@ def request_key(request: httpx.Request) -> str:
     return f"{request.method} {request.url}"
 
 
+# Address history pages hold 50 full transactions; keep only what RelatedTransaction reads.
+HISTORY_KEYS = {"hash", "nonce", "block_number", "timestamp", "status", "method", "to", "fee"}
+ADDRESS_KEYS = {"hash", "name"}
+
+
+def _trim_history(body: dict[str, Any]) -> dict[str, Any]:
+    items = []
+    for item in body.get("items") or []:
+        kept = {key: item.get(key) for key in HISTORY_KEYS}
+        if isinstance(kept["to"], dict):
+            kept["to"] = {key: kept["to"].get(key) for key in ADDRESS_KEYS}
+        items.append(kept)
+    return {"items": items, "next_page_params": None}
+
+
 def _trim(value: Any) -> Any:
     if isinstance(value, dict):
         return {key: _trim(item) for key, item in value.items() if key not in TRIMMED_KEYS}
@@ -89,10 +104,11 @@ class RecordingTransport(httpx.BaseTransport):
         except ValueError:
             body = response.text
         if response.status_code not in (429, 500, 502, 503, 504):
-            self.entries[request_key(request)] = {
-                "status": response.status_code,
-                "body": _trim(body),
-            }
+            history = "/addresses/" in request.url.path and request.url.path.endswith(
+                "/transactions"
+            )
+            stored = _trim_history(body) if history and isinstance(body, dict) else _trim(body)
+            self.entries[request_key(request)] = {"status": response.status_code, "body": stored}
         return httpx.Response(response.status_code, json=body)
 
 

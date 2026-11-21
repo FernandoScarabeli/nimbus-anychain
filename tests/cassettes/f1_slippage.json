@@ -1,4 +1,812 @@
 {
+ "GET https://eth.blockscout.com/api/v2/addresses/0x9e975d3024b9551e28245b4cec92e4deb1a5fb64/transactions?filter=from&block_number=26395442&index=0&items_count=50": {
+  "status": 200,
+  "body": {
+   "items": [
+    {
+     "hash": "0x551468f9033ccbfb1a279d59977f39967011955a016e4b03fc1374ca04686617",
+     "method": "swapExactTokensForTokens",
+     "block_number": 26395434,
+     "status": "ok",
+     "timestamp": "2026-11-12T01:00:23.000000Z",
+     "nonce": 1415,
+     "to": {
+      "hash": "0xd9e1cE17f2641f24aE83637ab66a2cca9C378B9F",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "8777625083520"
+     }
+    },
+    {
+     "hash": "0x2542858f65b71aa81e591a3aea72c2901672757fa8abfb859facebdb1f033124",
+     "method": "approve",
+     "block_number": 26395432,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:59:59.000000Z",
+     "nonce": 1414,
+     "to": {
+      "hash": "0xE8f69f66b0ecD8Aa4416F9651f0BFE0E9DbF1E3C",
+      "name": "ClankerToken"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "3503152223520"
+     }
+    },
+    {
+     "hash": "0xefc80ee667f17977844eb6caf6213abb053f0d968ef847bd28dc5e6bc2a4c2d5",
+     "method": "0x5742f567",
+     "block_number": 26395426,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:58:47.000000Z",
+     "nonce": 1413,
+     "to": {
+      "hash": "0x0Ba6d224169bBFaD4EB2D38c500D2c8E8eDE696C",
+      "name": null
+     },
+     "fee": {
+      "type": "actual",
+      "value": "46617618960612"
+     }
+    },
+    {
+     "hash": "0x932649e30202bc9e269e16ff43463512342a7ab82c725353e50ba0d25e512c3a",
+     "method": "0x5742f567",
+     "block_number": 26395425,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:58:35.000000Z",
+     "nonce": 1412,
+     "to": {
+      "hash": "0x0Ba6d224169bBFaD4EB2D38c500D2c8E8eDE696C",
+      "name": null
+     },
+     "fee": {
+      "type": "actual",
+      "value": "47870471557764"
+     }
+    },
+    {
+     "hash": "0x5a4a1949a3f726de1f29989420ab485d3a06e8375d9b0490fc0c3f129b4458e8",
+     "method": "swapExactTokensForTokens",
+     "block_number": 26395419,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:57:23.000000Z",
+     "nonce": 1411,
+     "to": {
+      "hash": "0xd9e1cE17f2641f24aE83637ab66a2cca9C378B9F",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "8695673983972"
+     }
+    },
+    {
+     "hash": "0x68284d6499355d80a30b66ce0b405fea29fb743e26bee383ed25e724af92e6c2",
+     "method": "approve",
+     "block_number": 26395418,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:57:11.000000Z",
+     "nonce": 1410,
+     "to": {
+      "hash": "0xE8f69f66b0ecD8Aa4416F9651f0BFE0E9DbF1E3C",
+      "name": "ClankerToken"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "3642611800035"
+     }
+    },
+    {
+     "hash": "0x17fe061e7084336f7b3606f5487858886de77236bba2e244dfeb9089064cf192",
+     "method": "swapExactTokensForTokens",
+     "block_number": 26395414,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:56:23.000000Z",
+     "nonce": 1409,
+     "to": {
+      "hash": "0xd9e1cE17f2641f24aE83637ab66a2cca9C378B9F",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "7423416537250"
+     }
+    },
+    {
+     "hash": "0x4c18a734878936a58b8c4803ae936f07adbcd6ea7b38551f4fecbf1866d9f675",
+     "method": "approve",
+     "block_number": 26395412,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:55:59.000000Z",
+     "nonce": 1408,
+     "to": {
+      "hash": "0xE8f69f66b0ecD8Aa4416F9651f0BFE0E9DbF1E3C",
+      "name": "ClankerToken"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "3402141465220"
+     }
+    },
+    {
+     "hash": "0x8900c31f68abbaf580419d133d232113d05b8af287aea476da1317cbd3da2632",
+     "method": "swapExactTokensForTokens",
+     "block_number": 26395409,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:55:23.000000Z",
+     "nonce": 1407,
+     "to": {
+      "hash": "0xd9e1cE17f2641f24aE83637ab66a2cca9C378B9F",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "10820142795502"
+     }
+    },
+    {
+     "hash": "0xc702cc6286b0dd8864d87c1e13b1d7b330159b3ed198f6453f2c5ea98c6848d3",
+     "method": "approve",
+     "block_number": 26395407,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:54:59.000000Z",
+     "nonce": 1406,
+     "to": {
+      "hash": "0xE8f69f66b0ecD8Aa4416F9651f0BFE0E9DbF1E3C",
+      "name": "ClankerToken"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "3741394602374"
+     }
+    },
+    {
+     "hash": "0xf2722f8cf027308a88ec1135c23eabde9ea29900b2f7d00509c18623b4bf7951",
+     "method": "addLiquidity",
+     "block_number": 26395405,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:54:35.000000Z",
+     "nonce": 1405,
+     "to": {
+      "hash": "0xd9e1cE17f2641f24aE83637ab66a2cca9C378B9F",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "184392815322672"
+     }
+    },
+    {
+     "hash": "0x5781d46e11961c749e9be43bd1a47f942379dc09c794e3413869a6c8b51bb6f7",
+     "method": "0x5742f567",
+     "block_number": 26395400,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:53:35.000000Z",
+     "nonce": 1404,
+     "to": {
+      "hash": "0x0Ba6d224169bBFaD4EB2D38c500D2c8E8eDE696C",
+      "name": null
+     },
+     "fee": {
+      "type": "actual",
+      "value": "46457972075910"
+     }
+    },
+    {
+     "hash": "0xced9e5d042612e014669b4b2bc76bbbc4d4d0f7f2387b349c982329244d6461f",
+     "method": "0x5742f567",
+     "block_number": 26395398,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:53:11.000000Z",
+     "nonce": 1403,
+     "to": {
+      "hash": "0x0Ba6d224169bBFaD4EB2D38c500D2c8E8eDE696C",
+      "name": null
+     },
+     "fee": {
+      "type": "actual",
+      "value": "52875295485548"
+     }
+    },
+    {
+     "hash": "0xa3a5cae23a1a342b42db697477c69749ee3be82a529c3d7db26008e5a5b0fce0",
+     "method": "approve",
+     "block_number": 26395396,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:52:47.000000Z",
+     "nonce": 1402,
+     "to": {
+      "hash": "0xE8f69f66b0ecD8Aa4416F9651f0BFE0E9DbF1E3C",
+      "name": "ClankerToken"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "3315500347481"
+     }
+    },
+    {
+     "hash": "0x58b48157e88e9e611c5f3d56979b3e9f957e3856888bddefda1d0cd61fdb08c9",
+     "method": "approve",
+     "block_number": 26395394,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:52:23.000000Z",
+     "nonce": 1401,
+     "to": {
+      "hash": "0x869315009e51860c15AbAa1728260d73252Ad174",
+      "name": "ClankerToken"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "3564498892738"
+     }
+    },
+    {
+     "hash": "0x8b5afa40feb9270bc6a78d7c7ab8669fa30a77937066547b3fc1aacad8edb0ac",
+     "method": "0x5742f567",
+     "block_number": 26395389,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:51:23.000000Z",
+     "nonce": 1400,
+     "to": {
+      "hash": "0x0Ba6d224169bBFaD4EB2D38c500D2c8E8eDE696C",
+      "name": null
+     },
+     "fee": {
+      "type": "actual",
+      "value": "54320851018566"
+     }
+    },
+    {
+     "hash": "0x96cb44efa83b71ccb5c6cf0c2a69b6f8a6720e338506d4c2a285a3c213bea5ec",
+     "method": "deployToken",
+     "block_number": 26395370,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:47:35.000000Z",
+     "nonce": 1399,
+     "to": {
+      "hash": "0x6C8599779B03B00AAaE63C6378830919Abb75473",
+      "name": "Clanker"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "233944221278088"
+     }
+    },
+    {
+     "hash": "0x605df98c884ddc841a100af6690b840f4c64ddd2636a1e70932630de24340ac4",
+     "method": "swapExactTokensForTokens",
+     "block_number": 26395220,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:17:35.000000Z",
+     "nonce": 1398,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "7844302995921"
+     }
+    },
+    {
+     "hash": "0x352c11f7f1baeb58154055687d728908c632b47df0a3e31e5ee701e35f8dc500",
+     "method": "approve",
+     "block_number": 26395219,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:17:23.000000Z",
+     "nonce": 1397,
+     "to": {
+      "hash": "0x5bbF2D7D08A09283F8C8C05B4996c9fBf8a0DEDe",
+      "name": "ClankerToken"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "3161447720065"
+     }
+    },
+    {
+     "hash": "0xa3d67e6f492928612d74a3ff000ccdd57d40de7c6727f4198f68419c036b3851",
+     "method": "swapExactTokensForTokens",
+     "block_number": 26395206,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:14:47.000000Z",
+     "nonce": 1396,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "11021217699098"
+     }
+    },
+    {
+     "hash": "0x5b54a18d53dc3c81d3bf2f4c7c24819aa592e5a38ee172abd416679a70bd617c",
+     "method": "approve",
+     "block_number": 26395203,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:14:11.000000Z",
+     "nonce": 1395,
+     "to": {
+      "hash": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "name": "USDC"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "4337550757370"
+     }
+    },
+    {
+     "hash": "0x50593e5d89d3ee63ee2cf81fcc6d30f75342623c761de56d2c61c9a99f9f0480",
+     "method": "addLiquidity",
+     "block_number": 26395201,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:13:47.000000Z",
+     "nonce": 1394,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "206329253050438"
+     }
+    },
+    {
+     "hash": "0x89cb1e8cd5c6affc77e1727c6b258ffe3cea75a96e8761495cca99fd653087f3",
+     "method": "approve",
+     "block_number": 26395199,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:13:23.000000Z",
+     "nonce": 1393,
+     "to": {
+      "hash": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "name": "USDC"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "4445821607544"
+     }
+    },
+    {
+     "hash": "0x5bf143268009147b323096c34e4f898d60c8079b2f1c9068b90d448364aa139d",
+     "method": "approve",
+     "block_number": 26395197,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:12:59.000000Z",
+     "nonce": 1392,
+     "to": {
+      "hash": "0x122a4f37b69E39b0d77607FBdA1d53A3041C304b",
+      "name": "ClankerToken"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "3362922630734"
+     }
+    },
+    {
+     "hash": "0x799d70c4fa09ce46487bddc63e32129695db32971579d688180d356601be0eae",
+     "method": "swapExactTokensForTokens",
+     "block_number": 26395166,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:06:35.000000Z",
+     "nonce": 1391,
+     "to": {
+      "hash": "0xd9e1cE17f2641f24aE83637ab66a2cca9C378B9F",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "9969212091712"
+     }
+    },
+    {
+     "hash": "0x62edf973e05ad5164d6cb11f98e558fc33907b9b3b3b693a55dd524dc84a85f6",
+     "method": "approve",
+     "block_number": 26395164,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:06:11.000000Z",
+     "nonce": 1390,
+     "to": {
+      "hash": "0x5bbF2D7D08A09283F8C8C05B4996c9fBf8a0DEDe",
+      "name": "ClankerToken"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "4005998755855"
+     }
+    },
+    {
+     "hash": "0x58d3b31a0496b70a1406cfbd8e880e74b68cc4f5b4303eeb54e7718f21558038",
+     "method": "swapExactTokensForTokens",
+     "block_number": 26395160,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:05:23.000000Z",
+     "nonce": 1389,
+     "to": {
+      "hash": "0xd9e1cE17f2641f24aE83637ab66a2cca9C378B9F",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "9150983736840"
+     }
+    },
+    {
+     "hash": "0xda3866dfc05d4b07fda871ac5bf4bbf9e3b0df093a227de4c3c323be22c7a886",
+     "method": "approve",
+     "block_number": 26395159,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:05:11.000000Z",
+     "nonce": 1388,
+     "to": {
+      "hash": "0x122a4f37b69E39b0d77607FBdA1d53A3041C304b",
+      "name": "ClankerToken"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "3822103866495"
+     }
+    },
+    {
+     "hash": "0x4114a991575cb531f090753baf86490892fed74b0e87adfffe82e7567fbda84a",
+     "method": "swapExactTokensForTokens",
+     "block_number": 26395156,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:04:35.000000Z",
+     "nonce": 1387,
+     "to": {
+      "hash": "0xd9e1cE17f2641f24aE83637ab66a2cca9C378B9F",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "8403860549304"
+     }
+    },
+    {
+     "hash": "0xe50708ee8ba945da932096604c4e4a9fa5c24d6c5302b47dc76e00e5be1fbfd2",
+     "method": "approve",
+     "block_number": 26395155,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:04:23.000000Z",
+     "nonce": 1386,
+     "to": {
+      "hash": "0x122a4f37b69E39b0d77607FBdA1d53A3041C304b",
+      "name": "ClankerToken"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "3383019667395"
+     }
+    },
+    {
+     "hash": "0x7d6d00e6c98efb05a949dee3e64f5f8e690f1bcad2c1121e9940b8bc236be869",
+     "method": "swapExactTokensForTokens",
+     "block_number": 26395151,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:03:35.000000Z",
+     "nonce": 1385,
+     "to": {
+      "hash": "0xd9e1cE17f2641f24aE83637ab66a2cca9C378B9F",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "7988093387990"
+     }
+    },
+    {
+     "hash": "0x0ee5ff52408e2f25959729d2e7dffdd7b36b5b9847c13c47b0faf3720391287f",
+     "method": "approve",
+     "block_number": 26395148,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:02:59.000000Z",
+     "nonce": 1384,
+     "to": {
+      "hash": "0x5bbF2D7D08A09283F8C8C05B4996c9fBf8a0DEDe",
+      "name": "ClankerToken"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "1897597276155"
+     }
+    },
+    {
+     "hash": "0x36010f65e0c9e582a3f4e206513b047cd5b60ea25f0014217411c6346a7244d4",
+     "method": "approve",
+     "block_number": 26395148,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:02:59.000000Z",
+     "nonce": 1383,
+     "to": {
+      "hash": "0x5bbF2D7D08A09283F8C8C05B4996c9fBf8a0DEDe",
+      "name": "ClankerToken"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "3341934082255"
+     }
+    },
+    {
+     "hash": "0xc2a9444d3c9dd924c5c7cbbeae3c666ba243acc2a0021da4afaebbec042db77b",
+     "method": "swapExactTokensForTokens",
+     "block_number": 26395142,
+     "status": "error",
+     "timestamp": "2026-11-12T00:01:47.000000Z",
+     "nonce": 1382,
+     "to": {
+      "hash": "0xd9e1cE17f2641f24aE83637ab66a2cca9C378B9F",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "2449863949002"
+     }
+    },
+    {
+     "hash": "0x27368ee4e6dafad42d68d93893e5ba1b6398dd53ce3af4cfafc88601094422d2",
+     "method": "swapExactTokensForTokens",
+     "block_number": 26395142,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:01:47.000000Z",
+     "nonce": 1381,
+     "to": {
+      "hash": "0xd9e1cE17f2641f24aE83637ab66a2cca9C378B9F",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "8227555128852"
+     }
+    },
+    {
+     "hash": "0xab07d2c0354816ed4987a165e5b1989a18b429072f75b1b6c211b9573a331508",
+     "method": "approve",
+     "block_number": 26395140,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:01:23.000000Z",
+     "nonce": 1380,
+     "to": {
+      "hash": "0x5bbF2D7D08A09283F8C8C05B4996c9fBf8a0DEDe",
+      "name": "ClankerToken"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "3548502634695"
+     }
+    },
+    {
+     "hash": "0x5c9a815da411a0fbf7adad10c82491b6b4e5916008cf30c223c7c9544116bc91",
+     "method": "swapExactTokensForTokens",
+     "block_number": 26395139,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:01:11.000000Z",
+     "nonce": 1379,
+     "to": {
+      "hash": "0xd9e1cE17f2641f24aE83637ab66a2cca9C378B9F",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "8067143040390"
+     }
+    },
+    {
+     "hash": "0xd19242d4bfecd310d7a4ae358a05d99eeb2a2b44df43c2b694ab2da4b23e4a2b",
+     "method": "approve",
+     "block_number": 26395137,
+     "status": "ok",
+     "timestamp": "2026-11-12T00:00:47.000000Z",
+     "nonce": 1378,
+     "to": {
+      "hash": "0x5bbF2D7D08A09283F8C8C05B4996c9fBf8a0DEDe",
+      "name": "ClankerToken"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "3244570410270"
+     }
+    },
+    {
+     "hash": "0x118a131c0f16784c5f0f98aae0f76635d195deb03bfdea1831f575cb22acbfe9",
+     "method": "swapExactTokensForTokens",
+     "block_number": 26395132,
+     "status": "ok",
+     "timestamp": "2026-11-11T23:59:47.000000Z",
+     "nonce": 1377,
+     "to": {
+      "hash": "0xd9e1cE17f2641f24aE83637ab66a2cca9C378B9F",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "7717497903610"
+     }
+    },
+    {
+     "hash": "0x5b3597580fa822b019e215a6258869050c8e2611d8db49e7e9ab24c079ae7070",
+     "method": "approve",
+     "block_number": 26395131,
+     "status": "ok",
+     "timestamp": "2026-11-11T23:59:35.000000Z",
+     "nonce": 1376,
+     "to": {
+      "hash": "0x5bbF2D7D08A09283F8C8C05B4996c9fBf8a0DEDe",
+      "name": "ClankerToken"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "3282940813850"
+     }
+    },
+    {
+     "hash": "0xd0fc51eacc464eedd312dc7670c84cbecefb4d4ccd93cf94319743a5c03ce879",
+     "method": "swapExactTokensForTokens",
+     "block_number": 26395128,
+     "status": "ok",
+     "timestamp": "2026-11-11T23:58:59.000000Z",
+     "nonce": 1375,
+     "to": {
+      "hash": "0xd9e1cE17f2641f24aE83637ab66a2cca9C378B9F",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "7573640663272"
+     }
+    },
+    {
+     "hash": "0x5d66baddce432ee14f9724320a64968ccb2270163f691834a696b4515254ab17",
+     "method": "approve",
+     "block_number": 26395127,
+     "status": "ok",
+     "timestamp": "2026-11-11T23:58:47.000000Z",
+     "nonce": 1374,
+     "to": {
+      "hash": "0x5bbF2D7D08A09283F8C8C05B4996c9fBf8a0DEDe",
+      "name": "ClankerToken"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "3110088896840"
+     }
+    },
+    {
+     "hash": "0xe1f7f7409816815b660f856a80df10c20ee46a96ff3437a2c61f0f3e1046a449",
+     "method": "swapExactTokensForTokens",
+     "block_number": 26395122,
+     "status": "ok",
+     "timestamp": "2026-11-11T23:57:47.000000Z",
+     "nonce": 1373,
+     "to": {
+      "hash": "0xd9e1cE17f2641f24aE83637ab66a2cca9C378B9F",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "7875305856252"
+     }
+    },
+    {
+     "hash": "0xe52238a9425aa1e5e12690284987e3e0719a3556a82256fb9d39c905ab99320f",
+     "method": "approve",
+     "block_number": 26395121,
+     "status": "ok",
+     "timestamp": "2026-11-11T23:57:35.000000Z",
+     "nonce": 1372,
+     "to": {
+      "hash": "0x5bbF2D7D08A09283F8C8C05B4996c9fBf8a0DEDe",
+      "name": "ClankerToken"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "3383282952705"
+     }
+    },
+    {
+     "hash": "0xfc73b0cf2d704c12d087e399beda954aab4b7585cffe4189f96eaac250277b59",
+     "method": "swapExactTokensForTokens",
+     "block_number": 26395117,
+     "status": "ok",
+     "timestamp": "2026-11-11T23:56:47.000000Z",
+     "nonce": 1371,
+     "to": {
+      "hash": "0xd9e1cE17f2641f24aE83637ab66a2cca9C378B9F",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "11152519517976"
+     }
+    },
+    {
+     "hash": "0xf8df022061938caebb0153e6bcc92b0937fdf50c273a67bd54c89c3b793814a3",
+     "method": "approve",
+     "block_number": 26395115,
+     "status": "ok",
+     "timestamp": "2026-11-11T23:56:23.000000Z",
+     "nonce": 1370,
+     "to": {
+      "hash": "0x5bbF2D7D08A09283F8C8C05B4996c9fBf8a0DEDe",
+      "name": "ClankerToken"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "3326001900555"
+     }
+    },
+    {
+     "hash": "0xe6095857282db1c01b89468b32ccd51ba47ddca886924e8dbb4d50bed5d81e8c",
+     "method": "addLiquidity",
+     "block_number": 26395112,
+     "status": "ok",
+     "timestamp": "2026-11-11T23:55:47.000000Z",
+     "nonce": 1369,
+     "to": {
+      "hash": "0xd9e1cE17f2641f24aE83637ab66a2cca9C378B9F",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "159618603450704"
+     }
+    },
+    {
+     "hash": "0x1430fe702d5783bca51a5f43226e7e43e8cf603612ea8c23f48406c8124b00da",
+     "method": "approve",
+     "block_number": 26395110,
+     "status": "ok",
+     "timestamp": "2026-11-11T23:55:23.000000Z",
+     "nonce": 1368,
+     "to": {
+      "hash": "0x5bbF2D7D08A09283F8C8C05B4996c9fBf8a0DEDe",
+      "name": "ClankerToken"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "3332363502710"
+     }
+    },
+    {
+     "hash": "0x92e53edd7bad154caddeff45dd6c9b26ab78436dd7f4619b707eb0960761e8ec",
+     "method": "approve",
+     "block_number": 26395109,
+     "status": "ok",
+     "timestamp": "2026-11-11T23:55:11.000000Z",
+     "nonce": 1367,
+     "to": {
+      "hash": "0x122a4f37b69E39b0d77607FBdA1d53A3041C304b",
+      "name": "ClankerToken"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "3315797905178"
+     }
+    },
+    {
+     "hash": "0x6e00e6f523defb02f201824de974b230b73ab75267a427449de3d0a0c26733a8",
+     "method": "swapExactTokensForTokens",
+     "block_number": 26395109,
+     "status": "ok",
+     "timestamp": "2026-11-11T23:55:11.000000Z",
+     "nonce": 1366,
+     "to": {
+      "hash": "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D",
+      "name": "UniswapV2Router02"
+     },
+     "fee": {
+      "type": "actual",
+      "value": "7643750374242"
+     }
+    }
+   ],
+   "next_page_params": null
+  }
+ },
  "GET https://eth.blockscout.com/api/v2/smart-contracts/0xd9e1ce17f2641f24ae83637ab66a2cca9c378b9f": {
   "status": 200,
   "body": {
@@ -1319,22 +2127,22 @@
    "id": 3,
    "jsonrpc": "2.0",
    "result": {
+    "number": "0x192c206",
     "hash": "0x292cf6e4c52d6c44e1dc02bddcf684db400a53d61f18ff0679bf52f8d1fbcfa6",
     "parentHash": "0x90cb946a29baec53946c636624b368512fdd1882d4beac4214472e3c86de9cd1",
+    "nonce": "0x0000000000000000",
+    "mixHash": "0x7f4c6b5fe00c8ee6c377886a61dd1f223f0dbc938c7e9d16d4109804e8271903",
     "sha3Uncles": "0x1dcc4de8dec75d7aab85b567b6ccd41ad312451b948a7413f0a142fd40d49347",
-    "miner": "0x4838b106fce9647bdf1e7877bf73ce8b0bad5f97",
-    "stateRoot": "0x256b1c7f4c845acabcca6ac92c115beb544e3d9ee8fa238a68e5bc813e93d38e",
-    "transactionsRoot": "0x56844ef1d7ea06635ef5fdfb9c6c76f1493ab1b854ea9ebcb60c3b5f42ad6352",
-    "receiptsRoot": "0x92dcde58189f86e0b423f64e2bbec2c2f6ff931aac3257e39b759cae555d33aa",
     "logsBloom": "0x7efbbfefabed7dbef6bce5fdbfb8fdf67d58fc2bdc1f8fb97ecad4fdfff4858fabefedffffc9ebe5c892dbe77a8fe5b7f7fb4fdbbff77b7f3fdfdf96dffdfdcb77fddfb77bf80eeabb576ff9ff7b3fbdbd7ea53fe77e79f7b9d8febfbfbff7ce7f574cfdafffffdfb7ffffd3de937eebffbf6bef1ff7bf93dbf2ddf77ddf2fef90fdcfdfdfae6e7d7ffd65fbcb77f3ffdbb5bdddfd87ee6a64fdfff7bff77f355bfcff7bebb17fc7fb7b6cf0b9fbe5f3b5ff7fffd68f9adfcded9f7f3e5ffbf3fffffafb77a77f7af667e7feffff7a6fbdffbfdf76e5bef65f5d59bffe7ff9dff7fefeff7762eee7fb7ffefeb7a7dff5ffff75ddfdf9df7cedb8efffb7ddfc61",
+    "stateRoot": "0x256b1c7f4c845acabcca6ac92c115beb544e3d9ee8fa238a68e5bc813e93d38e",
+    "miner": "0x4838b106fce9647bdf1e7877bf73ce8b0bad5f97",
     "difficulty": "0x0",
-    "number": "0x192c206",
+    "extraData": "0x546974616e2028746974616e6275696c6465722e78797a29",
     "gasLimit": "0x3938700",
     "gasUsed": "0x20f490b",
     "timestamp": "0x6af501eb",
-    "extraData": "0x546974616e2028746974616e6275696c6465722e78797a29",
-    "mixHash": "0x7f4c6b5fe00c8ee6c377886a61dd1f223f0dbc938c7e9d16d4109804e8271903",
-    "nonce": "0x0000000000000000",
+    "transactionsRoot": "0x56844ef1d7ea06635ef5fdfb9c6c76f1493ab1b854ea9ebcb60c3b5f42ad6352",
+    "receiptsRoot": "0x92dcde58189f86e0b423f64e2bbec2c2f6ff931aac3257e39b759cae555d33aa",
     "baseFeePerGas": "0x493f4e0",
     "withdrawalsRoot": "0x0f13006ba8224f39cb89d39fd3880ece9ceffe2e2eb7b68507f112a474d03547",
     "blobGasUsed": "0xa0000",
@@ -1342,7 +2150,6 @@
     "parentBeaconBlockRoot": "0x29d6aba11fc8913596dd1ccb666d798f7893757ef635fbf39d6e253563d7ef3c",
     "requestsHash": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
     "size": "0x3dd42",
-    "uncles": [],
     "transactions": [
      "0xce26f7dadca98597840ace8415ffca2f8f7226f8560c6b8e5659cd51e8b9682b",
      "0x05db38e11d856eecb65019d4bb85b6a82e901b329f5e881b5cc24590b591ca18",
@@ -1596,6 +2403,7 @@
      "0x7f22add626f50c2490f5547201600ae9505d7aeffc3d2b820f05e0954b8e6cea",
      "0xf03bc99f455ee045b66ee22dc8330a0744252eb1a8222d5381e51fffe4c840ea"
     ],
+    "uncles": [],
     "withdrawals": [
      {
       "index": "0x8ed334b",

@@ -120,6 +120,22 @@ class FailureFacts(_Model):
     sources: list[str] = Field(default_factory=list)
 
 
+class RelatedTxFacts(_Model):
+    """A transaction from the same sender close to this one (by nonce)."""
+
+    hash: str
+    nonce: int | None
+    position: str  # "before" or "after"
+    status: str
+    method: str | None
+    to: str | None
+    to_label: str | None = None
+    same_call: bool  # same contract and method as the analyzed transaction
+    seconds_apart: int | None = None
+    fee: Amount | None = None
+    sources: list[str] = Field(default_factory=list)
+
+
 class TransactionFacts(_Model):
     network: str
     chain_id: int
@@ -136,12 +152,15 @@ class TransactionFacts(_Model):
     gas_used: int | None
     gas_limit: int | None
     gas_price_gwei: str | None
+    base_fee_gwei: str | None = None
+    priority_fee_gwei: str | None = None  # what was actually paid above the base fee
     nonce: int | None
     call: CallFacts | None = None
     transfers: list[Transfer] = Field(default_factory=list)
     events: list[EventFacts] = Field(default_factory=list)
     internal_call_count: int | None = None
     failure: FailureFacts | None = None
+    related: list[RelatedTxFacts] = Field(default_factory=list)
     gaps: list[Gap] = Field(default_factory=list)
     sources: list[Source] = Field(default_factory=list)
 

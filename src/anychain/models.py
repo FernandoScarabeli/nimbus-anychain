@@ -58,6 +58,23 @@ class Transaction(_Model):
     gas_price: int | None = None
     fee: int | None = None
     type: int | None = None
+    base_fee: int | None = None  # block base fee (EIP-1559), when the source reports it
+    max_fee: int | None = None
+    max_priority_fee: int | None = None
+
+
+class RelatedTransaction(_Model):
+    """Another transaction from the same sender, as listed by the explorer."""
+
+    hash: str
+    nonce: int | None
+    block_number: int | None
+    timestamp: datetime | None
+    status: TxStatus
+    method: str | None
+    to: str | None
+    to_label: str | None = None
+    fee: int | None = None
 
 
 class Log(_Model):
@@ -94,6 +111,7 @@ class ExplorerTransaction(_Model):
     target: AddressInfo | None = None
     revert: RevertInfo | None = None
     result: str | None = None
+    method: str | None = None  # method name as the explorer labels it
 
 
 class ContractInfo(_Model):

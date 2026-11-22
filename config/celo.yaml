@@ -13,7 +13,12 @@ rpc:
 
 abi_strategy: [explorer, repository]
 
-repositories: []
+# Mento stable tokens (cUSD/USDm, cEUR, ...). The cUSD proxy points at StableTokenV3;
+# example: a failed cUSD transfer, 0x199b93e7f37bd8f23c5baa8b22384bbfe82bfa1f9a31b340f8ecbbcf8e9832a0
+repositories:
+  - url: https://github.com/mento-protocol/mento-core
+    ref: 07ecf3df5650a33ea6957f1ad2966e02c5082253
+    paths: [contracts/tokens]
 
 http:
   timeout_seconds: 15

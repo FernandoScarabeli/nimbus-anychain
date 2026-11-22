@@ -45,7 +45,9 @@ flowchart LR
    (ERC-20/721/1155, WETH, `Error(string)`, `Panic(uint256)`). Proxies are resolved to their
    implementation through the explorer or the EIP-1967 storage slot. Every decoded item keeps
    its provenance.
-3. **Facts.** The result is a `TransactionFacts` object: parties, decoded call, transfers,
+3. **Facts.** The result is a `TransactionFacts` object: parties, decoded call, transfers
+   (only movements that took effect: a reverted or pending transaction has none, and
+   `value_outcome` says whether the attached value was transferred, returned or not settled),
    events, failure, the sender's neighbouring transactions, fee details, gaps, and numbered
    sources `S1..Sn`. Each fact lists the sources it came from.
 4. **Diagnose.** For failed transactions, `diagnose` classifies the revert payload (reason
@@ -53,7 +55,10 @@ flowchart LR
    causes and next steps. For balance and allowance failures it reads the current state with
    `eth_call`, labelled as current state, not state at the time of the transaction.
 5. **Ground.** `Grounder` finds the called function, the custom error definition and the
-   exact line that reverted in the pinned repositories, with permalinks to the commit. It also
+   line that most likely reverted in the pinned repositories, with permalinks to the commit.
+   A snippet is marked `candidate` unless it is tied to the called contract (function matched
+   by contract name and selector, revert line inside that function); candidates are labelled
+   as such in the page, the source list and the model's context. It also
    adds pattern-based security notes (proxy admin, `tx.origin`, `delegatecall`, external calls
    without a visible reentrancy guard, unverified code, unlimited approvals, flagged
    addresses). These are leads for a review, not audit findings.
@@ -67,7 +72,9 @@ flowchart LR
    (`support`, `developer` or `auditor`). `check_answer` then verifies the reply: citations
    must point to known sources, any address or hash in the text must appear in the facts, and
    when the facts cannot tell whose balance or allowance was missing (no ABI for the executed
-   contract), no sentence may blame a specific account without hedging. An answer that fails
+   contract), no sentence may blame a specific account without hedging. Token amounts in the
+   text must match an amount in the facts (rounding and 1,234.5/1.234,5 notation allowed),
+   and no sentence may say a failed or pending transaction succeeded. An answer that fails
    these checks gets one rewrite round, logged as `llm_retry` with the reason. Problems that
    remain are reported next to the answer, not hidden.
 
@@ -112,6 +119,8 @@ framework between the code and the vendor.
 Missing data never becomes a guess. It becomes a `Gap` with what is needed to proceed:
 
 - explorer down: the facts come from the RPC node, without labels, verified ABIs or internal calls
+- more than 10 explorer pages of logs or internal calls: logs are re-read from the RPC receipt; whatever stays incomplete is a gap
+- RPC node on another chain than `chain_id`: the analysis stops with an error; chain id unreadable: a gap
 - no ABI: calls and errors are shown raw, and the report says how to decode them (verify the contract, or map it to a repository file)
 - revert data unavailable: the call is re-run with `eth_call` at the previous block, labelled as a reproduction
 - repository unavailable: the code quotes are skipped and the gap is listed
@@ -134,6 +143,10 @@ Every module logs through `logging` with an `event` field. Two sinks consume it:
   LLM call with tokens and duration, answer check), tagged with the analysis `run_id`
 - the trace attached to each analysis, scoped with a context variable so concurrent analyses
   do not mix; the CLI prints it with `--trace`, and the page shows it in a collapsible panel
+
+The RPC URL is the one secret that can sit in the config (`/v2/<key>`). `RpcClient` keeps it
+private and exposes only `scheme://host`, which is what reaches both sinks, error messages,
+the source list and the model; a regression test checks all of them.
 
 ## Testing
 

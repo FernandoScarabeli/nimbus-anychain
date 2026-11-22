@@ -16,9 +16,11 @@ This is my solution to challenge 1.4 of the CloudWalk Nimbus program.
   the failure (slippage, allowance, permission, already processed, out of gas, ...), lists
   likely causes and next steps, and reads current balances or allowances with `eth_call`
   when they matter.
-- **Grounds answers in contract code:** finds the function that ran and the exact line that
-  reverted in the configured GitHub repositories, pinned to a commit, and adds pattern-based
-  security notes.
+- **Grounds answers in contract code:** finds the called function and the check that most
+  likely reverted in the configured GitHub repositories, pinned to a commit, and adds
+  pattern-based security notes. A revert line is presented as the failing check only when it
+  sits inside the called contract's confirmed source; text or selector matches elsewhere are
+  shown as *candidates*.
 - **Runs on any EVM network:** a network is one YAML file (explorer, RPC, repositories, ABI
   strategy). Ethereum mainnet, Sepolia, OP Mainnet and Celo are included; Celo was added with
   its YAML file alone, as a check that nothing network-specific lives in the code.
@@ -54,8 +56,10 @@ The design keeps facts and explanation apart.
    and the gas notes run on top. Everything ends up in one structured record where each fact
    points to numbered sources `S1..Sn`. Whatever could not be established is listed as a gap.
 2. **Explanation (LLM).** The model receives only that record and writes the answer,
-   citing `[S1]`, `[S2]`, and so on. Its reply is checked: unknown citations and addresses
-   or hashes that are not in the facts are flagged next to the answer.
+   citing `[S1]`, `[S2]`, and so on. Its reply is checked: unknown citations, addresses or
+   hashes that are not in the facts, token amounts that match no amount in the facts, and
+   sentences saying a failed or pending transaction succeeded are flagged next to the answer
+   (and trigger one automatic rewrite).
 
 ```
 hash ─▶ Blockscout + RPC ─▶ decode (explorer ABI → repo ABI → standard) ─▶ facts + sources
@@ -165,7 +169,11 @@ http:
 ```
 
 The file is validated on load. Unknown keys, bad URLs and missing variables are reported
-together. Secrets such as a private RPC URL with an API key stay in `.env`.
+together. Secrets such as a private RPC URL with an API key stay in `.env`, and the full URL
+never leaves the RPC client: sources, errors, logs, traces and the LLM context only show its
+scheme and host (`https://eth-mainnet.g.alchemy.com`, never `/v2/<key>`). Before its first
+request the RPC node's `eth_chainId` is compared with `chain_id`; a node on another chain stops
+the analysis instead of mixing data from two networks.
 
 Environment variables (`.env.example`):
 
@@ -305,8 +313,10 @@ trace. The answer above is the rewrite.
 ## Limitations
 
 - **Repository grounding is lexical.** Solidity is scanned with a light parser instead of a
-  compiler. Matching by selector can point at a parent contract or at code that is not
-  confirmed to be the deployed one; the answer says so when that happens.
+  compiler, and nothing proves which bytecode ran at that block. Code matched by selector
+  only, or a revert message found outside the called function, is marked as a *candidate* in
+  the page, the sources and the model's context, and the model is told not to present it as
+  the line that failed.
 - **State checks read the current state.** Without an archive node, balances and allowances
   are read at the latest block, not at the time of the transaction, and are labelled that way.
 - **Revert reasons depend on the explorer or an archive/tracing node.** When neither has
@@ -318,5 +328,15 @@ trace. The answer above is the rewrite.
   next to the prose, but the wording can vary between runs, and the checks only cover these
   specific mistakes.
 - **Related transactions** come from the explorer's address history around the transaction's
-  block, so very busy senders may show none.
+  block, so very busy senders may show none. A later call to the same method is called a retry
+  only when its decoded arguments match too (deadline and minimum/maximum amounts may differ);
+  when the explorer does not return its calldata, the arguments are reported as not compared.
+- **Pagination is capped.** Logs and internal calls are read from the explorer for up to 10
+  pages. If more exist, the logs are re-read from the RPC receipt, and anything still
+  incomplete is listed as a gap.
+- **Answer checks are narrow.** Amount checks only cover numbers followed by a token symbol
+  that appears in the facts; status checks catch explicit success claims in English and
+  Portuguese. The facts panel is the reference.
+- **The explorer's chain is not verified.** The RPC node's chain id is checked against the
+  config; the explorer URL is trusted as configured.
 - **State lives in memory.** The server keeps the last 50 analyses; there is no database.

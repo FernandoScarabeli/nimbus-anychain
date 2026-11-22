@@ -17,9 +17,12 @@ Esta é a minha solução para o desafio 1.4 do programa CloudWalk Nimbus.
   classifica a falha (slippage, allowance, permissão, ação já processada, falta de gas, ...),
   lista causas prováveis e próximos passos, e lê saldos ou allowances atuais com `eth_call`
   quando eles importam.
-- **Fundamenta as respostas no código do contrato:** encontra a função executada e a linha
-  exata que reverteu nos repositórios GitHub configurados, fixados num commit, e adiciona
-  notas de segurança baseadas em padrões.
+- **Fundamenta as respostas no código do contrato:** encontra a função chamada e a
+  verificação que mais provavelmente reverteu nos repositórios GitHub configurados, fixados
+  num commit, e adiciona notas de segurança baseadas em padrões. Uma linha de revert só é
+  apresentada como a verificação que falhou quando está dentro do código confirmado do
+  contrato chamado; correspondências por texto ou seletor em outros lugares aparecem como
+  *candidatas*.
 - **Roda em qualquer rede EVM:** uma rede é um arquivo YAML (explorer, RPC, repositórios,
   estratégia de ABI). Ethereum mainnet, Sepolia, OP Mainnet e Celo já vêm incluídas; a Celo
   foi adicionada só com o arquivo YAML, como prova de que nada específico de rede fica no
@@ -58,8 +61,10 @@ O projeto mantém fatos e explicação separados.
    estruturado em que cada fato aponta para fontes numeradas `S1..Sn`. O que não pôde ser
    estabelecido fica listado como lacuna.
 2. **Explicação (LLM).** O modelo recebe só esse registro e escreve a resposta citando
-   `[S1]`, `[S2]` e assim por diante. A resposta é verificada: citações desconhecidas e
-   endereços ou hashes que não estão nos fatos são sinalizados ao lado da resposta.
+   `[S1]`, `[S2]` e assim por diante. A resposta é verificada: citações desconhecidas,
+   endereços ou hashes que não estão nos fatos, valores de token que não batem com nenhum
+   valor dos fatos e frases dizendo que uma transação falha ou pendente teve sucesso são
+   sinalizados ao lado da resposta (e disparam uma reescrita automática).
 
 ```
 hash ─▶ Blockscout + RPC ─▶ decodificação (ABI do explorer → ABI do repo → padrão) ─▶ fatos + fontes
@@ -171,7 +176,10 @@ http:
 
 O arquivo é validado ao carregar. Chaves desconhecidas, URLs inválidas e variáveis ausentes
 são reportadas de uma vez. Segredos, como uma URL de RPC privada com chave de API, ficam no
-`.env`.
+`.env`, e a URL completa nunca sai do cliente RPC: fontes, erros, logs, traces e o contexto do
+LLM mostram só o esquema e o host (`https://eth-mainnet.g.alchemy.com`, nunca `/v2/<chave>`).
+Antes da primeira requisição, o `eth_chainId` do nó RPC é comparado com o `chain_id`; um nó de
+outra rede interrompe a análise em vez de misturar dados de duas redes.
 
 Variáveis de ambiente (`.env.example`):
 
@@ -312,8 +320,10 @@ que culpa uma conta específica sem ressalva dispara uma reescrita automática, 
 ## Limitações
 
 - **O grounding no repositório é léxico.** O Solidity é lido com um parser leve, sem
-  compilador. O casamento por seletor pode apontar para um contrato pai ou para um código que
-  não está confirmado como o implantado; a resposta avisa quando isso acontece.
+  compilador, e nada prova qual bytecode rodou naquele bloco. Código encontrado só pelo
+  seletor, ou uma mensagem de revert achada fora da função chamada, é marcado como
+  *candidato* na página, nas fontes e no contexto do modelo, e o modelo é instruído a não
+  apresentá-lo como a linha que falhou.
 - **As checagens de estado leem o estado atual.** Sem um nó archive, saldos e allowances são
   lidos no bloco mais recente, não no momento da transação, e aparecem identificados assim.
 - **O motivo do revert depende do explorer ou de um nó archive/com tracing.** Quando nenhum
@@ -325,6 +335,17 @@ que culpa uma conta específica sem ressalva dispara uma reescrita automática, 
   checagem falha. Os fatos sempre aparecem ao lado do texto, mas a redação pode variar entre
   execuções, e as checagens cobrem só esses erros específicos.
 - **Transações relacionadas** vêm do histórico do endereço no explorer em torno do bloco da
-  transação, então remetentes muito movimentados podem não mostrar nenhuma.
+  transação, então remetentes muito movimentados podem não mostrar nenhuma. Uma chamada
+  posterior ao mesmo método só é tratada como nova tentativa quando os argumentos decodificados
+  também batem (prazo e valores mínimo/máximo podem mudar); quando o explorer não devolve o
+  calldata, os argumentos aparecem como não comparados.
+- **A paginação tem limite.** Logs e chamadas internas são lidos do explorer em até 10
+  páginas. Se houver mais, os logs são relidos do recibo via RPC, e o que continuar incompleto
+  aparece como lacuna.
+- **As checagens da resposta são estreitas.** A checagem de valores cobre só números seguidos
+  de um símbolo de token presente nos fatos; a de status pega afirmações explícitas de sucesso
+  em inglês e português. O painel de fatos é a referência.
+- **A rede do explorer não é verificada.** O chain id do nó RPC é conferido com a config; a
+  URL do explorer é usada como configurada.
 - **O estado fica em memória.** O servidor guarda as últimas 50 análises; não há banco de
   dados.

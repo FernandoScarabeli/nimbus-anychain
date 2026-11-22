@@ -65,9 +65,11 @@ flowchart LR
    pick the mode.
 8. **Explain.** The assistant sends the facts as JSON with a system prompt for the chosen mode
    (`support`, `developer` or `auditor`). `check_answer` then verifies the reply: citations
-   must point to known sources, and any address or hash in the text must appear in the facts.
-   An answer without citations gets one rewrite round. Problems are reported next to the
-   answer, not hidden.
+   must point to known sources, any address or hash in the text must appear in the facts, and
+   when the facts cannot tell whose balance or allowance was missing (no ABI for the executed
+   contract), no sentence may blame a specific account without hedging. An answer that fails
+   these checks gets one rewrite round, logged as `llm_retry` with the reason. Problems that
+   remain are reported next to the answer, not hidden.
 
 Follow-up questions reuse the same conversation. The facts are sent once, with the first
 question.

@@ -281,29 +281,33 @@ $ uv run anychain chat 0xc2a9444d3c9dd924c5c7cbbeae3c666ba243acc2a0021da4afaebbe
 $ uv run anychain chat 0x85bb5b29bba2d2e9cb725d8fc07e77ec0ea0be1a4d103b78251617f09d33b387 --mode auditor
 ```
 
-> **What is not known**
-> - The exact account or parameter that triggered the "insufficient balance" check is not
->   confirmed, as the implementation contract's ABI is not available [S1].
+> **Why it failed**
+> The transaction failed because an account lacked the required balance or allowance, but the
+> specific account that failed the check is not known. The revert reason explicitly states
+> "insufficient balance" [S1]. The sender is one possible account that may have lacked the
+> required funds, but without a verified ABI for the implementation contract, we cannot
+> confirm which account or parameter triggered the balance check [S1].
 >
 > **Security review**
-> - **Upgradeable proxy**: The target contract is a `TransparentUpgradeableProxy`, which
+> - **Upgradeable proxy**: The target contract is a "TransparentUpgradeableProxy," which
 >   means its logic can be upgraded by the admin. This introduces risks if the admin is not
 >   trusted or if the upgrade process is not secure [S1].
-> - **Unverified implementation**: The implementation contract
+> - **Unverified implementation**: The implementation contract at
 >   `0xf24c4f65041832a4357c5d77c027ff915096ce70` is not verified, so its behavior cannot be
->   reviewed from code. This makes it difficult to confirm the safety of the contract or
->   understand the logic behind the revert [S1].
+>   reviewed from code [S1].
 
 **Which account did not have enough balance?**
 
-> The facts do not specify which account lacked sufficient balance to complete the
-> transaction [S1]. The revert reason is "insufficient balance," but without the
-> implementation contract's ABI, it is not possible to determine which account or parameter
-> triggered the check [S1].
+> The facts do not specify which account lacked the required balance. The transaction failed
+> with the error "insufficient balance," but without a verified ABI for the implementation
+> contract, it is not possible to determine which account or parameter triggered the check
+> [S1]. The sender, `0x56d2a7b5952eb9c5d6c7f49297dae81ac981bdd5`, is one possible candidate,
+> but this cannot be confirmed from the available data [S1].
 
-Na mesma execução, o resumo ainda pende para "o remetente" antes de admitir a incerteza. É o
-tipo de desvio que um modelo local de 14B mostra; o painel determinístico e a checagem das
-respostas existem para que quem lê consiga separar fato de redação.
+O primeiro rascunho do modelo culpava o remetente pelo saldo que faltou. Uma checagem
+determinística pegou isso: quando os fatos não dizem de quem era o saldo que faltou, uma frase
+que culpa uma conta específica sem ressalva dispara uma reescrita automática, registrada como
+`llm_retry` no trace. A resposta acima é a reescrita.
 
 ## Limitações
 
@@ -316,8 +320,10 @@ respostas existem para que quem lê consiga separar fato de redação.
   dos dois tem o motivo, ele é informado como desconhecido.
 - **Notas de segurança são padrões, não auditoria.** Elas apontam linhas que vale a pena ler.
 - **Modelos locais são lentos e às vezes imprecisos.** As respostas são checadas quanto a
-  citações e identificadores desconhecidos, e os fatos sempre aparecem ao lado do texto, mas a
-  redação pode variar entre execuções.
+  citações, identificadores desconhecidos e afirmações que os fatos não sustentam (como culpar
+  uma conta específica pelo saldo que faltou), com uma reescrita automática quando uma
+  checagem falha. Os fatos sempre aparecem ao lado do texto, mas a redação pode variar entre
+  execuções, e as checagens cobrem só esses erros específicos.
 - **Transações relacionadas** vêm do histórico do endereço no explorer em torno do bloco da
   transação, então remetentes muito movimentados podem não mostrar nenhuma.
 - **O estado fica em memória.** O servidor guarda as últimas 50 análises; não há banco de

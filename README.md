@@ -274,29 +274,33 @@ $ uv run anychain chat 0xc2a9444d3c9dd924c5c7cbbeae3c666ba243acc2a0021da4afaebbe
 $ uv run anychain chat 0x85bb5b29bba2d2e9cb725d8fc07e77ec0ea0be1a4d103b78251617f09d33b387 --mode auditor
 ```
 
-> **What is not known**
-> - The exact account or parameter that triggered the "insufficient balance" check is not
->   confirmed, as the implementation contract's ABI is not available [S1].
+> **Why it failed**
+> The transaction failed because an account lacked the required balance or allowance, but the
+> specific account that failed the check is not known. The revert reason explicitly states
+> "insufficient balance" [S1]. The sender is one possible account that may have lacked the
+> required funds, but without a verified ABI for the implementation contract, we cannot
+> confirm which account or parameter triggered the balance check [S1].
 >
 > **Security review**
-> - **Upgradeable proxy**: The target contract is a `TransparentUpgradeableProxy`, which
+> - **Upgradeable proxy**: The target contract is a "TransparentUpgradeableProxy," which
 >   means its logic can be upgraded by the admin. This introduces risks if the admin is not
 >   trusted or if the upgrade process is not secure [S1].
-> - **Unverified implementation**: The implementation contract
+> - **Unverified implementation**: The implementation contract at
 >   `0xf24c4f65041832a4357c5d77c027ff915096ce70` is not verified, so its behavior cannot be
->   reviewed from code. This makes it difficult to confirm the safety of the contract or
->   understand the logic behind the revert [S1].
+>   reviewed from code [S1].
 
 **Which account did not have enough balance?**
 
-> The facts do not specify which account lacked sufficient balance to complete the
-> transaction [S1]. The revert reason is "insufficient balance," but without the
-> implementation contract's ABI, it is not possible to determine which account or parameter
-> triggered the check [S1].
+> The facts do not specify which account lacked the required balance. The transaction failed
+> with the error "insufficient balance," but without a verified ABI for the implementation
+> contract, it is not possible to determine which account or parameter triggered the check
+> [S1]. The sender, `0x56d2a7b5952eb9c5d6c7f49297dae81ac981bdd5`, is one possible candidate,
+> but this cannot be confirmed from the available data [S1].
 
-In the same run the summary still leans towards "the sender" before stating the uncertainty.
-This is the kind of drift a 14B local model shows; the deterministic panel and the answer
-checks are there so the reader can tell fact from wording.
+The model's first draft blamed the sender for the missing balance. A deterministic check
+caught it: when the facts cannot tell whose funds were missing, a sentence that blames a
+specific account without hedging triggers one automatic rewrite, logged as `llm_retry` in the
+trace. The answer above is the rewrite.
 
 ## Limitations
 
@@ -308,9 +312,11 @@ checks are there so the reader can tell fact from wording.
 - **Revert reasons depend on the explorer or an archive/tracing node.** When neither has
   them, the reason is reported as unknown.
 - **Security notes are patterns, not an audit.** They point at lines worth reading.
-- **Local models are slow and sometimes imprecise.** Answers are checked for citations and
-  unknown identifiers, and the facts are always shown next to the prose, but the wording can
-  vary between runs.
+- **Local models are slow and sometimes imprecise.** Answers are checked for citations,
+  unknown identifiers and claims the facts cannot support (such as blaming a specific account
+  for missing funds), with one automatic rewrite when a check fails. The facts are always shown
+  next to the prose, but the wording can vary between runs, and the checks only cover these
+  specific mistakes.
 - **Related transactions** come from the explorer's address history around the transaction's
   block, so very busy senders may show none.
 - **State lives in memory.** The server keeps the last 50 analyses; there is no database.

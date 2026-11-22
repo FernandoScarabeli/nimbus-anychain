@@ -33,6 +33,7 @@ from anychain.abi.resolver import ResolvedAbi
 from anychain.context import ChainContext
 from anychain.errors import AnychainError, NotFoundError, RpcError, UpstreamError
 from anychain.facts import (
+    Amount,
     CallFacts,
     EventFacts,
     FailureFacts,
@@ -113,9 +114,7 @@ class TransactionExplainer:
             target=_party(data.target) if data.target else None,
             created_contract=data.tx.created_contract,
             value=format_amount(data.tx.value, currency.decimals, currency.symbol),
-            fee=format_amount(data.tx.fee, currency.decimals, currency.symbol)
-            if data.tx.fee is not None
-            else None,
+            fee=_fee(data.tx, currency.decimals, currency.symbol),
             gas_used=data.tx.gas_used,
             gas_limit=data.tx.gas_limit,
             gas_price_gwei=_gwei(data.tx.gas_price),
@@ -625,6 +624,14 @@ def _kind(tx: Transaction, target: AddressInfo | None) -> TxKind:
     if tx.input in ("0x", "") and not (target and target.is_contract):
         return TxKind.NATIVE_TRANSFER
     return TxKind.CONTRACT_CALL
+
+
+def _fee(tx: Transaction, decimals: int, symbol: str) -> Amount | None:
+    if tx.fee is None:
+        return None
+    if tx.fee_token_symbol:
+        return format_amount(tx.fee, tx.fee_token_decimals, tx.fee_token_symbol)
+    return format_amount(tx.fee, decimals, symbol)
 
 
 def _tip(tx: Transaction) -> int | None:

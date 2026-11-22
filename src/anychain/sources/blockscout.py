@@ -159,6 +159,8 @@ class BlockscoutClient:
 
 def _parse_transaction(data: dict[str, Any]) -> ExplorerTransaction:
     fee = (data.get("fee") or {}).get("value")
+    # Chains with fee abstraction report the token the fee was paid in (Celo: celo.gas_token).
+    gas_token = (data.get("celo") or {}).get("gas_token") or data.get("gas_token") or {}
     tx = Transaction(
         hash=_lower(data["hash"]),
         status=_status(data.get("status")),
@@ -178,6 +180,8 @@ def _parse_transaction(data: dict[str, Any]) -> ExplorerTransaction:
         base_fee=_int(data.get("base_fee_per_gas")),
         max_fee=_int(data.get("max_fee_per_gas")),
         max_priority_fee=_int(data.get("max_priority_fee_per_gas")),
+        fee_token_symbol=gas_token.get("symbol"),
+        fee_token_decimals=_int(gas_token.get("decimals")),
     )
     return ExplorerTransaction(
         tx=tx,
@@ -214,10 +218,22 @@ def _revert(data: Any) -> RevertInfo | None:
     selector = data.get("method_id")
     return RevertInfo(
         raw=_lower(data["raw"]) if data.get("raw") else None,
-        signature=data.get("method_call"),
+        signature=_canonical(data.get("method_call")),
         selector=f"0x{selector}" if selector and not selector.startswith("0x") else selector,
         params=list(data.get("parameters") or []),
     )
+
+
+def _canonical(call: str | None) -> str | None:
+    """'Err(uint256 arg0, address who)' -> 'Err(uint256,address)'; nested tuples are kept as is."""
+    if not call or "(" not in call:
+        return call
+    name, _, args = call.partition("(")
+    args = args.rstrip(")")
+    if "(" in args:
+        return call
+    types = [part.strip().split(" ")[0] for part in args.split(",") if part.strip()]
+    return f"{name}({','.join(types)})"
 
 
 def _implementations(items: Any) -> list[Implementation]:

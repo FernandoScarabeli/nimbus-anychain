@@ -132,3 +132,18 @@ def test_rpc_errors_are_typed(case: str, ethereum: NetworkConfig, http: HttpClie
         client.transaction("0x" + "00" * 32)
     with pytest.raises(RpcError):
         client.call(USDC, "0xdeadbeef")  # unknown selector reverts
+
+
+def test_fee_paid_in_a_token_keeps_its_symbol() -> None:
+    from anychain.sources.blockscout import _parse_transaction
+
+    data = {
+        "hash": "0x" + "ab" * 32,
+        "status": "ok",
+        "from": {"hash": "0x" + "11" * 20},
+        "to": None,
+        "fee": {"value": "1251677428192184"},
+        "celo": {"gas_token": {"symbol": "USD₮", "decimals": "18"}},
+    }
+    tx = _parse_transaction(data).tx
+    assert (tx.fee_token_symbol, tx.fee_token_decimals) == ("USD₮", 18)

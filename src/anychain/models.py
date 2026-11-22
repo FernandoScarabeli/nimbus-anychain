@@ -61,6 +61,9 @@ class Transaction(_Model):
     base_fee: int | None = None  # block base fee (EIP-1559), when the source reports it
     max_fee: int | None = None
     max_priority_fee: int | None = None
+    # Set when the fee was paid in a token instead of the native currency (e.g. Celo).
+    fee_token_symbol: str | None = None
+    fee_token_decimals: int | None = None
 
 
 class RelatedTransaction(_Model):

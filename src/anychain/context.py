@@ -34,7 +34,7 @@ class ChainContext:
             timeout_seconds=config.http.timeout_seconds, max_retries=config.http.max_retries
         )
         explorer = BlockscoutClient(config.explorer.base, http)
-        rpc = RpcClient(str(config.rpc.url), http)
+        rpc = RpcClient(str(config.rpc.url), http, expected_chain_id=config.chain_id)
         repos = repositories or RepositoryCatalog.from_configs(config.repositories, cache_dir)
         return cls(
             config=config,

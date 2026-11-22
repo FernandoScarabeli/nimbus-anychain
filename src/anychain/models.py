@@ -18,6 +18,14 @@ class _Model(BaseModel):
     model_config = ConfigDict(frozen=True)
 
 
+class Page[T](list[T]):
+    """A list read from a paginated endpoint; ``truncated`` when pages were left unread."""
+
+    def __init__(self, items: list[T] | None = None, *, truncated: bool = False) -> None:
+        super().__init__(items or [])
+        self.truncated = truncated
+
+
 class TxStatus(StrEnum):
     SUCCESS = "success"
     FAILED = "failed"
@@ -78,6 +86,7 @@ class RelatedTransaction(_Model):
     to: str | None
     to_label: str | None = None
     fee: int | None = None
+    input: str | None = None  # calldata, when the listing includes it
 
 
 class Log(_Model):

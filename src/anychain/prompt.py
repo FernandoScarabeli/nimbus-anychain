@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+from decimal import ROUND_DOWN, Decimal, InvalidOperation, localcontext
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -36,21 +37,30 @@ contradictions instead of resolving them.
 plain words; do not change the category. You may connect it to the decoded call arguments. \
 "likely_causes" are possibilities, not facts: present them as possible causes, never as what \
 happened, unless the facts confirm one.
-6. "source_code" quotes the contract code that ran (function, revert line, error definition) \
-from a pinned commit. Use it to explain what the code checks and why it reverted, citing its \
-source id. When the transaction failed and a revert_site is present, say which check in \
-the code failed (quote the condition) in **Why it failed**. "matched_by: selector only" \
-means the deployed contract is not confirmed to be that code; say so if you rely on it. \
+6. "source_code" quotes contract code located for this transaction (function, revert line, \
+error definition) from a pinned commit. Use it to explain what the code checks, citing its \
+source id. When the transaction failed and a revert_site without "candidate" is present, \
+say which check in the code failed (quote the condition) in **Why it failed**. Entries \
+with "candidate": true were found only by matching text or a selector, so nothing confirms \
+that this code executed: present them as "possibly" or "a matching check in", never as the \
+exact line that failed or the code that ran. \
 "security_notes" are pattern-based hints, not findings of an audit: present them as points \
 worth checking.
-7. Use the "formatted" amounts. Shorten addresses only as 0x1234…abcd, never change them.
+7. Use the "formatted" amounts exactly. Shorten addresses only as 0x1234…abcd, never \
+change them. "transfers" lists only movements that took effect. "value" is what the sender \
+attached: when "value_outcome" is "returned" the transaction reverted and that value never \
+left the sender (only the fee was paid); when it is "not_settled" nothing has moved yet.
 8. Be concise and concrete: short paragraphs or bullets, no filler, under {max_words} words \
 unless the user asks for detail.
 9. Write in {language}. Never mention JSON field names (such as "security_notes" or \
 "gaps") in the answer; describe their content instead.
-10. "related" lists the sender's transactions just before and after this one. If a later one \
-with "same_call": true succeeded, say the sender retried successfully (cite it); an approve \
-right before a call usually prepared it. Do not speculate about unrelated ones.
+10. "related" lists the sender's transactions just before and after this one. A later one \
+with "same_method": true only shares the contract and method. Call it a successful retry \
+only when it succeeded and "same_arguments" is true (adjusted deadline or minimum amounts \
+still count as the same call; cite it). If "same_arguments" is false, it is a different call \
+(for example another payment), not a retry. If "same_arguments" is missing, say it may be a \
+retry but its arguments were not compared. An approve right before a call usually prepared \
+it. Do not speculate about unrelated ones.
 11. "gas_notes" are rule-based suggestions to pay less gas. Mention the relevant ones in \
 **What to do next** (or when asked); never invent savings that are not in them.
 12. "user_context", when present, holds the user's own answers to triage questions (who they \
@@ -77,6 +87,15 @@ UNSUPPORTED_REMINDER = (
     "and citations. Say that the account is not known; you may mention the sender only as one "
     "possibility."
 )
+AMOUNT_REMINDER = (
+    "These amounts are not in the facts: {amounts}. Rewrite the whole answer with the same "
+    'structure and citations, using only the "formatted" amounts from the facts.'
+)
+STATUS_REMINDER = (
+    "These sentences say the transaction succeeded, but the facts give its status as failed "
+    "or pending (a reverted transaction moves no funds):\n{sentences}\nRewrite the whole answer "
+    "with the same structure and citations, stating the status as the facts give it."
+)
 _CITATION = re.compile(r"\[(S\d+)\]")
 # Claims about *who* lacked funds, checked when the facts cannot tell (see unsupported_claims).
 _ACCOUNT_CATEGORIES = {"insufficient_balance", "insufficient_allowance", "token_transfer_failed"}
@@ -97,6 +116,20 @@ _HEDGE = re.compile(
     re.I,
 )
 _HEX_ID = re.compile(r"0x[0-9a-fA-F]{40}(?:[0-9a-fA-F]{24})?\b")
+# "50 USDC", "0,49638602 ETH", "1.234,5 USDC": a number followed by a token symbol.
+_AMOUNT = re.compile(r"(?<![\w.,])(\d[\d.,]*\d|\d)\s*([A-Za-z][A-Za-z0-9.]{0,11})\b")
+# Statements that the analyzed transaction succeeded or moved funds (English and Portuguese).
+_SUCCESS_CLAIM = re.compile(
+    r"\b(succeeded|was successful|completed successfully|went through|"
+    r"foi bem[- ]sucedida|teve sucesso|concluída com sucesso|foi concluída)\b",
+    re.I,
+)
+_FAILURE_WORD = re.compile(r"\b(fail\w*|revert\w*|falh\w*|revertid\w*|reverteu)\b", re.I)
+_OTHER_TX = re.compile(
+    r"\b(retr\w*|later|another|next|previous|earlier|approv\w*|other|"
+    r"nova|outra|seguinte|posterior|anterior|tentativa|reenvi\w*|aprova\w*)\b",
+    re.I,
+)
 
 
 class AnswerCheck(BaseModel):
@@ -106,6 +139,8 @@ class AnswerCheck(BaseModel):
     unknown_citations: list[str] = Field(default_factory=list)
     unknown_identifiers: list[str] = Field(default_factory=list)
     unsupported_claims: list[str] = Field(default_factory=list)
+    unknown_amounts: list[str] = Field(default_factory=list)
+    status_claims: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
 
 
@@ -115,7 +150,7 @@ MODE_INSTRUCTIONS = {
     "to their funds and the concrete next step. Mention code only to say, in words, which "
     "check failed.",
     "developer": "Mode: developer. The reader is a developer. Be technical: name the function, "
-    "the decoded arguments that matter, the exact revert site and condition from "
+    "the decoded arguments that matter, the revert site and condition from "
     '"source_code", and how to fix the call (parameters, approvals, gas). Add a **Gas** '
     'section when "gas_notes" is not empty.',
     "auditor": "Mode: auditor. The reader reviews security. Add a **Security review** section "
@@ -148,6 +183,8 @@ def check_answer(text: str, context: dict[str, Any], sources: list[Source]) -> A
     unknown_identifiers = [value for value in mentioned if value not in corpus]
 
     unsupported = unsupported_claims(text, context)
+    amounts = unknown_amounts(text, context)
+    contradictions = status_claims(text, context)
     warnings = []
     if not cited:
         warnings.append("The answer cites no sources.")
@@ -162,11 +199,20 @@ def check_answer(text: str, context: dict[str, Any], sources: list[Source]) -> A
         warnings.append(
             "The answer states which account lacked funds, but the facts do not establish it."
         )
+    if amounts:
+        warnings.append(
+            "The answer states amounts that are not in the facts: " + ", ".join(amounts) + "."
+        )
+    if contradictions:
+        status = (context.get("transaction") or {}).get("status")
+        warnings.append(f"The answer says the transaction succeeded, but its status is {status}.")
     return AnswerCheck(
         citations=[source_id for source_id in cited if source_id in known_ids],
         unknown_citations=unknown_citations,
         unknown_identifiers=unknown_identifiers,
         unsupported_claims=unsupported,
+        unknown_amounts=amounts,
+        status_claims=contradictions,
         warnings=warnings,
     )
 
@@ -204,3 +250,80 @@ def unsupported_claims(text: str, context: dict[str, Any]) -> list[str]:
         ):
             claims.append(_BULLET.sub("", sentence))
     return claims
+
+
+def unknown_amounts(text: str, context: dict[str, Any]) -> list[str]:
+    """Amounts of a known asset in the answer that match no amount of that asset in the facts.
+
+    Only numbers followed by a symbol that appears in the facts are checked (USDC, ETH, ...),
+    so ordinary numbers (gas, nonces, percentages) are left alone. A rounded figure passes when
+    a fact rounds to it, and both 1,234.5 and 1.234,5 notations are accepted.
+    """
+    corpus = json.dumps(context, default=str, ensure_ascii=False)
+    known: dict[str, set[Decimal]] = {}
+    for number, symbol in _AMOUNT.findall(corpus):
+        for value in _parse_number(number, english_only=True):
+            known.setdefault(symbol.upper(), set()).add(value)
+    problems = []
+    for match in _AMOUNT.finditer(_QUOTED.sub("", text)):
+        number, symbol = match.groups()
+        facts_values = known.get(symbol.upper())
+        if not facts_values:
+            continue
+        candidates = _parse_number(number)
+        if not any(_matches(value, fact) for value in candidates for fact in facts_values):
+            problems.append(match.group(0).strip())
+    return list(dict.fromkeys(problems))
+
+
+def status_claims(text: str, context: dict[str, Any]) -> list[str]:
+    """Sentences saying the analyzed transaction succeeded when it failed or is pending.
+
+    Narrow on purpose: a success word, no hedge or failure word, and no mention of another
+    transaction (a later retry that succeeded is a legitimate statement).
+    """
+    status = (context.get("transaction") or {}).get("status")
+    if status not in ("failed", "pending"):
+        return []
+    claims = []
+    for match in _SENTENCE.finditer(_QUOTED.sub("", text)):
+        sentence = match.group(0).strip()
+        if (
+            _SUCCESS_CLAIM.search(sentence)
+            and not _HEDGE.search(sentence)
+            and not _FAILURE_WORD.search(sentence)
+            and not _OTHER_TX.search(sentence)
+        ):
+            claims.append(_BULLET.sub("", sentence))
+    return claims
+
+
+def _parse_number(number: str, english_only: bool = False) -> list[Decimal]:
+    """Possible values of a number written in English (1,234.5) or Portuguese (1.234,5)."""
+    readings = [number.replace(",", "")]
+    if not english_only:
+        readings.append(number.replace(".", "").replace(",", "."))
+    values = []
+    for reading in readings:
+        try:
+            values.append(Decimal(reading))
+        except InvalidOperation:
+            continue
+    return values
+
+
+def _matches(value: Decimal, fact: Decimal) -> bool:
+    if value == fact:
+        return True
+    exponent = value.as_tuple().exponent
+    if not isinstance(exponent, int):
+        return False
+    # "about 0.4964 ETH" for 0.49638602: the fact rounded (or truncated) to the shown digits.
+    with localcontext() as ctx:
+        ctx.prec = 200  # uint256 amounts have up to 78 digits
+        places = Decimal(1).scaleb(exponent)
+        try:
+            rounded = fact.quantize(places), fact.quantize(places, rounding=ROUND_DOWN)
+        except InvalidOperation:
+            return False
+    return value in rounded

@@ -23,8 +23,10 @@ from anychain.grounding import Grounder, Grounding
 from anychain.llm.base import LLMClient, LLMError, Message
 from anychain.observability import TraceEvent, capture_trace
 from anychain.prompt import (
+    AMOUNT_REMINDER,
     CITATION_REMINDER,
     FIRST_QUESTION,
+    STATUS_REMINDER,
     UNSUPPORTED_REMINDER,
     AnswerCheck,
     check_answer,
@@ -247,11 +249,22 @@ def _reminders(check: AnswerCheck) -> list[tuple[str, str]]:
         reminders.append(
             ("unsupported account claim", UNSUPPORTED_REMINDER.format(sentences=sentences))
         )
+    if check.unknown_amounts:
+        amounts = ", ".join(check.unknown_amounts)
+        reminders.append(("amount not in facts", AMOUNT_REMINDER.format(amounts=amounts)))
+    if check.status_claims:
+        sentences = "\n".join(f'- "{claim}"' for claim in check.status_claims)
+        reminders.append(("contradicts status", STATUS_REMINDER.format(sentences=sentences)))
     return reminders
 
 
 def _problems(check: AnswerCheck) -> int:
-    return int(not check.citations) + len(check.unsupported_claims)
+    return (
+        int(not check.citations)
+        + len(check.unsupported_claims)
+        + len(check.unknown_amounts)
+        + len(check.status_claims)
+    )
 
 
 def _stage(stage: str, message: str) -> None:
@@ -263,9 +276,13 @@ def _all_sources(
 ) -> list[Source]:
     sources = list(facts.sources)
 
-    def add(kind: SourceKind, title: str, url: str) -> None:
+    def add(kind: SourceKind, title: str, url: str, candidate: bool = False) -> None:
         if all(source.url != url for source in sources):
-            sources.append(Source(id=f"S{len(sources) + 1}", kind=kind, title=title, url=url))
+            sources.append(
+                Source(
+                    id=f"S{len(sources) + 1}", kind=kind, title=title, url=url, candidate=candidate
+                )
+            )
 
     if diagnosis is not None and diagnosis.state_checks:
         add(
@@ -276,7 +293,7 @@ def _all_sources(
     for snippet in grounding.snippets:
         where = f"{snippet.contract}.{snippet.name}" if snippet.contract else snippet.name
         title = f"{where} ({snippet.kind}) in {snippet.repository}@{snippet.commit[:7]}"
-        add(SourceKind.REPOSITORY, title, snippet.url)
+        add(SourceKind.REPOSITORY, title, snippet.url, snippet.candidate)
     return sources
 
 
@@ -300,7 +317,9 @@ def build_llm_context(
         "transaction": _drop_empty(transaction),
         "diagnosis": diagnosis.model_dump(mode="json", exclude_none=True) if diagnosis else None,
         "sources": [
-            {"id": source.id, "title": source.title, "url": source.url} for source in sources
+            {"id": source.id, "title": source.title, "url": source.url}
+            | ({"candidate": True} if source.candidate else {})
+            for source in sources
         ],
     }
     if diagnosis is not None and diagnosis.state_checks:
@@ -315,6 +334,7 @@ def build_llm_context(
                 "name": snippet.name,
                 "file": f"{snippet.path}:{snippet.start_line}-{snippet.end_line}",
                 "matched_by": snippet.matched_by,
+                "candidate": snippet.candidate or None,
                 "code": snippet.code + ("\n// ... (truncated)" if snippet.truncated else ""),
             }
             for snippet in grounding.snippets

@@ -8,7 +8,6 @@ came from, and everything that could not be established is listed as a gap.
 from __future__ import annotations
 
 from datetime import datetime
-from decimal import Decimal
 from enum import StrEnum
 from typing import Any
 
@@ -33,6 +32,8 @@ class Source(_Model):
     kind: SourceKind
     title: str
     url: str
+    # Code found by text or selector match only, not confirmed to be what executed.
+    candidate: bool = False
 
 
 class Gap(_Model):
@@ -65,6 +66,15 @@ class TxKind(StrEnum):
     NATIVE_TRANSFER = "native_transfer"
     CONTRACT_CALL = "contract_call"
     CONTRACT_CREATION = "contract_creation"
+
+
+class ValueOutcome(StrEnum):
+    """What happened to the native value attached to the transaction (``value``)."""
+
+    NONE = "none"  # no value attached
+    TRANSFERRED = "transferred"  # the transaction succeeded, so the value moved
+    RETURNED = "returned"  # the transaction reverted: the value stayed with the sender
+    NOT_SETTLED = "not_settled"  # still pending: nothing has moved yet
 
 
 class CallFacts(_Model):
@@ -130,7 +140,11 @@ class RelatedTxFacts(_Model):
     method: str | None
     to: str | None
     to_label: str | None = None
-    same_call: bool  # same contract and method as the analyzed transaction
+    same_method: bool  # same contract and method as the analyzed transaction
+    # Whether the arguments match too, ignoring the ones a retry usually adjusts (deadline,
+    # minimum/maximum amounts). None: not compared (calldata missing or not decodable).
+    same_arguments: bool | None = None
+    differing_arguments: list[str] = Field(default_factory=list)
     seconds_apart: int | None = None
     fee: Amount | None = None
     sources: list[str] = Field(default_factory=list)
@@ -147,7 +161,8 @@ class TransactionFacts(_Model):
     sender: Party
     target: Party | None
     created_contract: str | None = None
-    value: Amount
+    value: Amount  # native value attached to the transaction (proposed, see value_outcome)
+    value_outcome: ValueOutcome = ValueOutcome.NONE
     fee: Amount | None
     gas_used: int | None
     gas_limit: int | None
@@ -156,7 +171,7 @@ class TransactionFacts(_Model):
     priority_fee_gwei: str | None = None  # what was actually paid above the base fee
     nonce: int | None
     call: CallFacts | None = None
-    transfers: list[Transfer] = Field(default_factory=list)
+    transfers: list[Transfer] = Field(default_factory=list)  # only movements that took effect
     events: list[EventFacts] = Field(default_factory=list)
     internal_call_count: int | None = None
     failure: FailureFacts | None = None
@@ -172,10 +187,22 @@ def format_amount(raw: int, decimals: int | None, symbol: str | None) -> Amount:
     if decimals is None:
         text = f"{raw} base units" + (f" of {symbol}" if symbol else "")
     else:
-        value = Decimal(raw).scaleb(-decimals)
-        text = f"{value:,f}".rstrip("0").rstrip(".") if "." in f"{value:f}" else f"{value:,f}"
+        text = format_units(raw, decimals)
         text = f"{text} {symbol}" if symbol else text
     return Amount(raw=raw, decimals=decimals, symbol=symbol, formatted=text)
+
+
+def format_units(raw: int, decimals: int, grouping: bool = True) -> str:
+    """Exact decimal text for an integer amount of base units (no float/Decimal rounding).
+
+    EVM amounts are uint256 (up to 78 digits), beyond the 28-digit default precision of
+    ``decimal``; integer arithmetic keeps every digit.
+    """
+    sign = "-" if raw < 0 else ""
+    whole, fraction = divmod(abs(raw), 10**decimals)
+    text = f"{whole:,}" if grouping else str(whole)
+    digits = str(fraction).rjust(decimals, "0").rstrip("0") if decimals else ""
+    return f"{sign}{text}.{digits}" if digits else f"{sign}{text}"
 
 
 class SourceRegistry:

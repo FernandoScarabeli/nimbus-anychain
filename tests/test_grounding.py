@@ -161,3 +161,29 @@ def test_missing_function_becomes_a_gap(catalog: RepositoryCatalog) -> None:
     grounding = Grounder(catalog).ground(facts(None, call=other), ["Vault"])
     assert grounding.snippets == []
     assert grounding.gaps and "No source for deposit" in grounding.gaps[0].detail
+
+
+def test_revert_site_is_confirmed_only_inside_a_confirmed_function(
+    catalog: RepositoryCatalog,
+) -> None:
+    revert = DecodedRevert(
+        kind=RevertKind.ERROR_STRING, raw="0x08c379a0", message="Vault: insufficient balance"
+    )
+    confirmed = Grounder(catalog).ground(facts(revert), ["Vault"])
+    site = next(s for s in confirmed.snippets if s.kind is SnippetKind.REVERT_SITE)
+    assert not site.candidate
+
+    # Selector-only function match: the same require may live in code that never ran.
+    unconfirmed = Grounder(catalog).ground(facts(revert), ["SomethingElse"])
+    function, site = unconfirmed.snippets
+    assert function.candidate and site.candidate
+
+
+def test_revert_message_found_by_text_search_is_a_candidate(catalog: RepositoryCatalog) -> None:
+    revert = DecodedRevert(
+        kind=RevertKind.ERROR_STRING, raw="0x08c379a0", message="Vault: insufficient balance"
+    )
+    grounding = Grounder(catalog).ground(facts(revert, call=None), [])
+    (site,) = grounding.snippets
+    assert site.kind is SnippetKind.REVERT_SITE and site.candidate
+    assert "searched across all configured repositories" in site.matched_by

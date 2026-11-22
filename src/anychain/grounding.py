@@ -52,6 +52,9 @@ class CodeSnippet(_Model):
     url: str
     code: str
     matched_by: str
+    # True when the code was found by a textual or selector-only match and nothing ties it to
+    # the contract that executed: a lead to read, not evidence of what ran.
+    candidate: bool = False
     truncated: bool = False
 
 
@@ -210,9 +213,13 @@ class Grounder:
             return []
 
         snippets: list[CodeSnippet] = []
+        confirmed = function is not None and not function[0].candidate
         if revert.kind is RevertKind.CUSTOM_ERROR and revert.name:
-            snippets.extend(self._error_definition(revert.name))
-        for checkout, index, path, line in self._revert_sites(pattern, function):
+            snippets.extend(self._error_definition(revert.name, function if confirmed else None))
+        sites, inside = self._revert_sites(pattern, function)
+        if not inside:
+            matched += " (searched across all configured repositories)"
+        for checkout, index, path, line in sites:
             start = max(1, line - REVERT_CONTEXT_LINES)
             end = line + REVERT_CONTEXT_LINES
             snippets.append(
@@ -228,6 +235,9 @@ class Grounder:
                     url=checkout.permalink(path, line),
                     code=index.lines(path, start, end),
                     matched_by=matched,
+                    # Only a match inside the called function's confirmed source is tied to the
+                    # executed code; anywhere else the same message may belong to other code.
+                    candidate=not (inside and confirmed),
                 )
             )
         return snippets
@@ -236,7 +246,8 @@ class Grounder:
         self,
         pattern: re.Pattern[str],
         function: tuple[CodeSnippet, RepoCheckout, SourceIndex] | None,
-    ) -> list[tuple[RepoCheckout, SourceIndex, str, int]]:
+    ) -> tuple[list[tuple[RepoCheckout, SourceIndex, str, int]], bool]:
+        """Revert sites, and whether they are inside the called function."""
         # Best evidence: the check inside the very function that was called.
         if function is not None:
             snippet, checkout, index = function
@@ -246,23 +257,26 @@ class Grounder:
                 if snippet.start_line <= line <= snippet.end_line
             ]
             if inside:
-                return inside[:MAX_REVERT_SITES]
+                return inside[:MAX_REVERT_SITES], True
         sites = []
         for checkout, index in self._repos.available():
             for path, line in index.search(pattern):
                 if not _LOW_PRIORITY_PATH.search(path):
                     sites.append((checkout, index, path, line))
-        return sites[:MAX_REVERT_SITES]
+        return sites[:MAX_REVERT_SITES], False
 
-    def _error_definition(self, name: str) -> list[CodeSnippet]:
+    def _error_definition(
+        self, name: str, function: tuple[CodeSnippet, RepoCheckout, SourceIndex] | None
+    ) -> list[CodeSnippet]:
+        """Definition of a custom error; confirmed only in the called contract's repository."""
         for checkout, index in self._repos.available():
             definitions = index.find("error", name)
             if definitions:
-                return [
-                    _snippet(
-                        checkout, index, definitions[0], SnippetKind.ERROR_DEFINITION, "error name"
-                    )
-                ]
+                same_repo = function is not None and function[1] is checkout
+                snippet = _snippet(
+                    checkout, index, definitions[0], SnippetKind.ERROR_DEFINITION, "error name"
+                )
+                return [snippet.model_copy(update={"candidate": not same_repo})]
         return []
 
 
@@ -288,6 +302,7 @@ def _snippet(
         url=checkout.permalink(definition.file, definition.start_line, end),
         code=index.lines(definition.file, definition.start_line, shown_end),
         matched_by=matched_by,
+        candidate=matched_by == "selector only",
         truncated=truncated,
     )
 

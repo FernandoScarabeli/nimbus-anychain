@@ -10,7 +10,6 @@ import contextlib
 import logging
 import re
 from dataclasses import dataclass, field
-from decimal import Decimal
 
 from eth_abi.abi import decode as abi_decode
 from eth_abi.exceptions import DecodingError
@@ -46,7 +45,9 @@ from anychain.facts import (
     TransactionFacts,
     Transfer,
     TxKind,
+    ValueOutcome,
     format_amount,
+    format_units,
 )
 from anychain.models import (
     AddressInfo,
@@ -57,6 +58,7 @@ from anychain.models import (
     Transaction,
     TxStatus,
 )
+from anychain.sources.blockscout import MAX_PAGES
 
 log = logging.getLogger(__name__)
 
@@ -65,6 +67,8 @@ TX_HASH = re.compile(r"^0x[0-9a-fA-F]{64}$")
 RELATED_NONCES_BEFORE = 3
 RELATED_NONCES_AFTER = 5
 RELATED_BLOCKS_AFTER = 300  # about an hour on Ethereum; enough to catch a retry
+# Argument names a retry usually changes (amountOutMin, amountInMax, deadline, ...).
+_RETRY_TUNABLE = re.compile(r"deadline|expir|min|max|slippage|price|fee|nonce|salt", re.I)
 
 
 class TransactionNotFoundError(AnychainError):
@@ -102,6 +106,15 @@ class TransactionExplainer:
         failure = self._failure(data, sources, gaps) if data.tx.status is TxStatus.FAILED else None
         currency = self.ctx.config.native_currency
 
+        if self.ctx.rpc.chain_verified is None:
+            gaps.append(
+                Gap(
+                    topic="network",
+                    detail="The RPC node's chain id (eth_chainId) could not be read, so it is "
+                    f"not confirmed that its data belongs to {self.ctx.config.name} "
+                    f"(chain {self.ctx.config.chain_id}).",
+                )
+            )
         return TransactionFacts(
             network=self.ctx.config.name,
             chain_id=self.ctx.config.chain_id,
@@ -114,6 +127,7 @@ class TransactionExplainer:
             target=_party(data.target) if data.target else None,
             created_contract=data.tx.created_contract,
             value=format_amount(data.tx.value, currency.decimals, currency.symbol),
+            value_outcome=_value_outcome(data.tx),
             fee=_fee(data.tx, currency.decimals, currency.symbol),
             gas_used=data.tx.gas_used,
             gas_limit=data.tx.gas_limit,
@@ -128,7 +142,7 @@ class TransactionExplainer:
             if data.internal_calls is not None
             else None,
             failure=failure,
-            related=self._related(data, sources, gaps),
+            related=self._related(data, call, sources, gaps),
             gaps=_dedupe(gaps),
             sources=sources.all(),
         )
@@ -194,9 +208,26 @@ class TransactionExplainer:
 
     def _explorer_logs(self, tx_hash: str, gaps: list[Gap]) -> list[Log]:
         try:
-            return self.ctx.explorer.logs(tx_hash)
+            logs = self.ctx.explorer.logs(tx_hash)
         except UpstreamError as exc:
             log.warning("explorer logs failed, trying RPC: %s", exc)
+        else:
+            if not logs.truncated:
+                return logs
+            # The receipt always has every log; the explorer stops after MAX_PAGES pages.
+            try:
+                return self.ctx.rpc.transaction(tx_hash)[1]
+            except UpstreamError as exc:
+                log.warning("RPC receipt failed after truncated explorer logs: %s", exc)
+            gaps.append(
+                Gap(
+                    topic="events",
+                    detail=f"Only the first {len(logs)} event logs were read: the explorer has "
+                    f"more pages than the {MAX_PAGES}-page limit and the RPC receipt was not "
+                    "available, so later events and token transfers may be missing.",
+                )
+            )
+            return logs
         try:
             return self.ctx.rpc.transaction(tx_hash)[1]
         except UpstreamError as exc:
@@ -205,13 +236,23 @@ class TransactionExplainer:
 
     def _internal_calls(self, tx_hash: str, gaps: list[Gap]) -> list[InternalCall] | None:
         try:
-            return self.ctx.explorer.internal_calls(tx_hash)
+            calls = self.ctx.explorer.internal_calls(tx_hash)
         except UpstreamError as exc:
             gaps.append(Gap(topic="internal calls", detail=f"Internal calls unavailable: {exc}"))
             return None
+        if calls.truncated:
+            gaps.append(
+                Gap(
+                    topic="internal calls",
+                    detail=f"Only the first {len(calls)} internal calls were read: the explorer "
+                    f"has more pages than the {MAX_PAGES}-page limit, so later internal calls "
+                    "(and native transfers made by them) may be missing.",
+                )
+            )
+        return calls
 
     def _related(
-        self, data: _Collected, sources: SourceRegistry, gaps: list[Gap]
+        self, data: _Collected, call: CallFacts | None, sources: SourceRegistry, gaps: list[Gap]
     ) -> list[RelatedTxFacts]:
         """The sender's transactions just before and after this one (retries, approvals)."""
         tx = data.tx
@@ -241,6 +282,10 @@ class TransactionExplainer:
             seconds = None
             if item.timestamp and tx.timestamp:
                 seconds = int((item.timestamp - tx.timestamp).total_seconds())
+            same_method = item.to == tx.to and bool(method) and item.method == method
+            same_arguments, differing = (
+                self._compare_arguments(tx, call, item.input) if same_method else (None, [])
+            )
             related.append(
                 RelatedTxFacts(
                     hash=item.hash,
@@ -250,7 +295,9 @@ class TransactionExplainer:
                     method=item.method,
                     to=item.to,
                     to_label=item.to_label,
-                    same_call=item.to == tx.to and bool(method) and item.method == method,
+                    same_method=same_method,
+                    same_arguments=same_arguments,
+                    differing_arguments=differing,
                     seconds_apart=seconds,
                     fee=format_amount(item.fee, currency.decimals, currency.symbol)
                     if item.fee is not None
@@ -259,6 +306,30 @@ class TransactionExplainer:
                 )
             )
         return related
+
+    def _compare_arguments(
+        self, tx: Transaction, call: CallFacts | None, other_input: str | None
+    ) -> tuple[bool | None, list[str]]:
+        """Do two calls to the same method carry the same arguments?
+
+        Arguments a retry typically adjusts (deadline, minimum output, maximum input) are
+        listed but do not count against the match: two payments to different recipients are
+        different calls, a swap resubmitted with a wider slippage is the same one.
+        """
+        if not other_input or call is None or not call.function or not tx.to:
+            return None, []
+        if other_input == tx.input:
+            return True, []
+        index = self.ctx.resolver.resolve(tx.to).index
+        decoded = decode_call(index, other_input) or decode_call(
+            self.ctx.resolver.repository_fallback(), other_input
+        )
+        if decoded is None or decoded.selector != call.selector:
+            return None, []
+        other = {param.name: param.value for param in decoded.params}
+        differing = [name for name, value in call.arguments.items() if other.get(name) != value]
+        relevant = [name for name in differing if not _RETRY_TUNABLE.search(name)]
+        return not relevant, differing
 
     def _is_contract(self, address: str | None) -> bool | None:
         if not address:
@@ -354,6 +425,12 @@ class TransactionExplainer:
     ) -> list[Transfer]:
         currency = self.ctx.config.native_currency
         transfers: list[Transfer] = []
+        if data.tx.status is not TxStatus.SUCCESS:
+            # A reverted transaction moves nothing (EIP-140: all state changes are undone,
+            # only the fee is charged) and a pending one has not moved anything yet. The
+            # attached value stays in ``value`` with ``value_outcome`` saying why it did
+            # not move.
+            return transfers
         if data.tx.value and data.tx.to:
             transfers.append(
                 Transfer(
@@ -626,6 +703,16 @@ def _kind(tx: Transaction, target: AddressInfo | None) -> TxKind:
     return TxKind.CONTRACT_CALL
 
 
+def _value_outcome(tx: Transaction) -> ValueOutcome:
+    if not tx.value:
+        return ValueOutcome.NONE
+    if tx.status is TxStatus.SUCCESS:
+        return ValueOutcome.TRANSFERRED
+    if tx.status is TxStatus.FAILED:
+        return ValueOutcome.RETURNED
+    return ValueOutcome.NOT_SETTLED
+
+
 def _fee(tx: Transaction, decimals: int, symbol: str) -> Amount | None:
     if tx.fee is None:
         return None
@@ -643,7 +730,7 @@ def _tip(tx: Transaction) -> int | None:
 def _gwei(wei: int | None) -> str | None:
     if wei is None:
         return None
-    return f"{Decimal(wei).scaleb(-9).normalize():f}"
+    return format_units(wei, 9, grouping=False)
 
 
 def _decode_string(hex_data: str) -> str | None:

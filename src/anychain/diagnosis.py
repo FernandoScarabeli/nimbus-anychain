@@ -193,13 +193,15 @@ _PLAYBOOKS: dict[Category, _Playbook] = {
         ),
     ),
     Category.INSUFFICIENT_ALLOWANCE: _Playbook(
-        "The contract was not allowed to spend enough of the sender's tokens (allowance).",
+        "The account moving the tokens was not allowed to spend enough of the holder's "
+        "tokens (allowance).",
         (
             "approve() was never called for this spender, or for a smaller amount.",
             "The allowance was consumed by an earlier transaction.",
         ),
         (
-            "Call approve(spender, amount) on the token for the contract being called, then retry.",
+            "The token holder calls approve(spender, amount) for the account or contract that "
+            "moves the tokens, then retry.",
             "Prefer approving the exact amount instead of an unlimited allowance.",
         ),
     ),
@@ -439,14 +441,26 @@ def diagnose(
     )
 
 
+@dataclass(frozen=True)
+class _TokenMove:
+    """Who the failing call tried to take tokens from, and who was spending them."""
+
+    token: str
+    amount: int | None
+    holder: str  # the account whose balance is debited
+    holder_role: str
+    spender: str | None  # the account using an allowance; None when no allowance is involved
+    spender_role: str | None
+
+
 def _token_state_checks(
     facts: TransactionFacts, rpc: RpcClient, explorer: BlockscoutClient | None
 ) -> list[StateCheck]:
-    """Current balance and allowance of the sender for the token the call tried to move."""
-    token, amount = _token_and_amount(facts)
-    if token is None or facts.target is None:
+    """Current balance of the holder and allowance holder -> spender for the token moved."""
+    move = _token_move(facts)
+    if move is None:
         return []
-    owner, spender = facts.sender.address, facts.target.address
+    token = move.token
     info = _token_info(token, explorer)
     symbol = info.symbol if info else None
     decimals = info.decimals if info else None
@@ -456,16 +470,23 @@ def _token_state_checks(
         "whether retrying now would pass this check."
     )
     reads = [
-        (f"Balance of the sender in {symbol or token}", BALANCE_OF, ["address"], [owner]),
         (
-            f"Allowance from the sender to {address(spender)}",
-            ALLOWANCE,
-            ["address", "address"],
-            [owner, spender],
-        ),
+            f"Balance of the {move.holder_role} {address(move.holder)} in {symbol or token}",
+            BALANCE_OF,
+            ["address"],
+            [move.holder],
+        )
     ]
-    if token == spender:  # a direct token transfer needs no allowance
-        reads = reads[:1]
+    if move.spender is not None:
+        reads.append(
+            (
+                f"Allowance from the {move.holder_role} {address(move.holder)} to the "
+                f"{move.spender_role} {address(move.spender)}",
+                ALLOWANCE,
+                ["address", "address"],
+                [move.holder, move.spender],
+            )
+        )
     for description, selector, types, args in reads:
         data = selector + encode(types, args).hex()
         try:
@@ -474,9 +495,9 @@ def _token_state_checks(
             log.info("state check failed: %s", exc)
             continue
         result = format_amount(raw, decimals, symbol).formatted
-        if amount is not None:
-            needed = format_amount(amount, decimals, symbol).formatted
-            verdict = "enough" if raw >= amount else "NOT enough"
+        if move.amount is not None:
+            needed = format_amount(move.amount, decimals, symbol).formatted
+            verdict = "enough" if raw >= move.amount else "NOT enough"
             result += f" ({verdict} for the {needed} in the call)"
         checks.append(
             StateCheck(
@@ -491,12 +512,36 @@ def _token_state_checks(
     return checks
 
 
-def _token_and_amount(facts: TransactionFacts) -> tuple[str | None, int | None]:
-    """Best-effort guess of the token being spent and the amount, from the decoded call."""
+def _token_move(facts: TransactionFacts) -> _TokenMove | None:
+    """Best-effort reading of the token movement the failing call attempted.
+
+    ERC-20 roles (EIP-20): ``transfer(to, amount)`` debits the caller and needs no
+    allowance; ``transferFrom(from, to, amount)`` debits ``from`` and spends the allowance
+    ``from`` granted to the caller (the operator). A call to another contract (a router)
+    usually pulls the sender's tokens with ``transferFrom``, so the holder is the sender and
+    the spender is the called contract. Arguments are read by position because names vary
+    (WETH9 uses src/dst/wad).
+    """
     call = facts.call
     if call is None or not call.function:
-        return None, None
+        return None
     args: dict[str, Any] = call.arguments
+    values = list(args.values())
+    sender = facts.sender.address
+    if call.function == "transfer" and len(values) >= 2:
+        return _TokenMove(call.contract, _int(values[1]), sender, "sender", None, None)
+    if call.function == "transferFrom" and len(values) >= 3 and isinstance(values[0], str):
+        holder = values[0].lower()
+        if holder == sender:
+            # Moving one's own tokens with transferFrom still needs an allowance to oneself.
+            return _TokenMove(call.contract, _int(values[2]), holder, "holder", sender, "caller")
+        return _TokenMove(
+            call.contract, _int(values[2]), holder, "token holder (from)", sender, "caller"
+        )
+    if call.function == "approve":
+        return None  # approve moves nothing; balances and allowances are not checked
+    if facts.target is None:
+        return None
     amount = next(
         (
             int(args[name])
@@ -505,15 +550,28 @@ def _token_and_amount(facts: TransactionFacts) -> tuple[str | None, int | None]:
         ),
         None,
     )
-    if call.function in ("transfer", "transferFrom", "approve"):
-        return call.contract, amount
+    token = None
     path = args.get("path")
     if isinstance(path, list) and path and isinstance(path[0], str):
-        return path[0], amount
-    for name in ("token", "tokenIn", "inputToken", "asset"):
-        if isinstance(args.get(name), str) and len(args[name]) == 42:
-            return args[name], amount
-    return None, None
+        token = path[0]
+    else:
+        token = next(
+            (
+                args[name]
+                for name in ("token", "tokenIn", "inputToken", "asset")
+                if isinstance(args.get(name), str) and len(args[name]) == 42
+            ),
+            None,
+        )
+    if token is None:
+        return None
+    return _TokenMove(
+        token.lower(), amount, sender, "sender", facts.target.address, "called contract"
+    )
+
+
+def _int(value: Any) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
 
 
 def _token_info(token: str, explorer: BlockscoutClient | None) -> TokenInfo | None:

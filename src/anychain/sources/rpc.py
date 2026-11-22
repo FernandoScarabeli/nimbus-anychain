@@ -8,12 +8,15 @@ transaction and receipt when the explorer is unavailable. Only read methods are 
 from __future__ import annotations
 
 import itertools
+import logging
 from datetime import UTC, datetime
 from typing import Any
 
-from anychain.errors import NotFoundError, RpcError, UpstreamError
-from anychain.http import HttpClient
+from anychain.errors import ChainMismatchError, NotFoundError, RpcError, UpstreamError
+from anychain.http import HttpClient, public_url
 from anychain.models import Log, Transaction, TxStatus
+
+log = logging.getLogger(__name__)
 
 SERVICE = "rpc"
 # keccak256("eip1967.proxy.implementation") - 1, the standard proxy implementation slot.
@@ -21,10 +24,21 @@ EIP1967_IMPLEMENTATION_SLOT = "0x360894a13ba1a3210667c828492db98dca3e2076cc3735a
 
 
 class RpcClient:
-    def __init__(self, url: str, http: HttpClient) -> None:
-        self.url = url
+    def __init__(self, url: str, http: HttpClient, expected_chain_id: int | None = None) -> None:
+        # The endpoint often embeds an API key (Alchemy /v2/<key>, Infura /v3/<key>), so the
+        # full URL stays private to this client; ``url`` is the public identity used in
+        # sources, logs, traces, errors and the LLM context.
+        self._endpoint = url
+        self.url = public_url(url)
         self._http = http
         self._ids = itertools.count(1)
+        # With an expected chain id, the node's eth_chainId is checked once, before the first
+        # other request. True: confirmed (or no check asked for); False: not checked yet or
+        # mismatched (raises ChainMismatchError); None: eth_chainId could not be read.
+        self._expected_chain_id = expected_chain_id
+        self.chain_verified: bool | None = expected_chain_id is None
+        self._checked = expected_chain_id is None
+        self._mismatch: ChainMismatchError | None = None
 
     def chain_id(self) -> int:
         return int(self._call("eth_chainId", []), 16)
@@ -75,9 +89,33 @@ class RpcClient:
         address = "0x" + word[-40:]
         return None if int(address, 16) == 0 else address
 
+    def _verify_chain(self) -> None:
+        if self._mismatch is not None:
+            raise self._mismatch
+        if self._checked:
+            return
+        self._checked = True
+        try:
+            actual = self.chain_id()
+        except (UpstreamError, ValueError, TypeError) as exc:
+            self.chain_verified = None
+            log.warning("could not read eth_chainId to verify the network: %s", exc)
+            return
+        if actual != self._expected_chain_id:
+            self.chain_verified = False
+            self._mismatch = ChainMismatchError(
+                f"The RPC node {self.url} serves chain {actual}, but the network config "
+                f"declares chain_id {self._expected_chain_id}. Fix rpc.url or chain_id in the "
+                "config; data from different networks is never combined."
+            )
+            raise self._mismatch
+        self.chain_verified = True
+
     def _call(self, method: str, params: list[Any]) -> Any:
+        if method != "eth_chainId":
+            self._verify_chain()
         payload = {"jsonrpc": "2.0", "id": next(self._ids), "method": method, "params": params}
-        response = self._http.post_json(SERVICE, self.url, payload)
+        response = self._http.post_json(SERVICE, self._endpoint, payload, display_url=self.url)
         if not isinstance(response, dict):
             raise UpstreamError(SERVICE, self.url, f"unexpected {method} response shape")
         if error := response.get("error"):

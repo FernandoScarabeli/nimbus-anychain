@@ -18,6 +18,7 @@ from anychain.models import (
     Implementation,
     InternalCall,
     Log,
+    Page,
     RelatedTransaction,
     RevertInfo,
     TokenInfo,
@@ -52,7 +53,7 @@ class BlockscoutClient:
         data = self._http.get_json(SERVICE, self.api_url(f"transactions/{tx_hash}"))
         return _parse_transaction(data)
 
-    def logs(self, tx_hash: str) -> list[Log]:
+    def logs(self, tx_hash: str) -> Page[Log]:
         items = self._paginate(f"transactions/{tx_hash}/logs")
         logs = [
             Log(
@@ -63,9 +64,9 @@ class BlockscoutClient:
             )
             for item in items
         ]
-        return sorted(logs, key=lambda log: log.index)
+        return Page(sorted(logs, key=lambda log: log.index), truncated=items.truncated)
 
-    def internal_calls(self, tx_hash: str) -> list[InternalCall]:
+    def internal_calls(self, tx_hash: str) -> Page[InternalCall]:
         items = self._paginate(f"transactions/{tx_hash}/internal-transactions")
         calls = [
             InternalCall(
@@ -79,7 +80,7 @@ class BlockscoutClient:
             )
             for item in items
         ]
-        return sorted(calls, key=lambda call: call.index)
+        return Page(sorted(calls, key=lambda call: call.index), truncated=items.truncated)
 
     def contract(self, address: str) -> ContractInfo | None:
         """Verified-contract metadata, or None when the address has no contract page."""
@@ -141,11 +142,13 @@ class BlockscoutClient:
                 to=_lower_opt(_hash(item.get("to"))),
                 to_label=(item.get("to") or {}).get("name"),
                 fee=_int((item.get("fee") or {}).get("value")),
+                input=_lower_opt(item.get("raw_input")),
             )
             for item in page.get("items") or []
         ]
 
-    def _paginate(self, path: str) -> list[dict[str, Any]]:
+    def _paginate(self, path: str) -> Page[dict[str, Any]]:
+        """All items, up to MAX_PAGES pages; ``truncated`` when more pages were left unread."""
         items: list[dict[str, Any]] = []
         params: dict[str, Any] | None = None
         for _ in range(MAX_PAGES):
@@ -153,8 +156,8 @@ class BlockscoutClient:
             items.extend(page.get("items") or [])
             params = page.get("next_page_params")
             if not params:
-                break
-        return items
+                return Page(items)
+        return Page(items, truncated=True)
 
 
 def _parse_transaction(data: dict[str, Any]) -> ExplorerTransaction:

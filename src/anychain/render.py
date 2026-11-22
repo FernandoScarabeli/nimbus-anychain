@@ -44,7 +44,8 @@ def render_facts(facts: TransactionFacts) -> str:
         f"To:   {party(facts.target)}"
         if facts.target
         else f"Created contract: {address(facts.created_contract)}",
-        f"Value: {facts.value.formatted} | Fee: {facts.fee.formatted if facts.fee else '-'}"
+        f"Value: {facts.value.formatted}{_value_note(facts)}"
+        + f" | Fee: {facts.fee.formatted if facts.fee else '-'}"
         + (
             f" | Gas used {facts.gas_used:,} of {facts.gas_limit:,}"
             if facts.gas_used and facts.gas_limit
@@ -116,7 +117,14 @@ def render_related(facts: TransactionFacts) -> str:
     lines = [f"Sender's nearby transactions (nonce {facts.nonce}):"]
     for item in facts.related:
         target = address(item.to, item.to_label)
-        same = "  <- same call" if item.same_call else ""
+        same = ""
+        if item.same_method:
+            same = {
+                True: "  <- same method and arguments",
+                False: "  <- same method, different arguments: "
+                + ", ".join(item.differing_arguments),
+                None: "  <- same method (arguments not compared)",
+            }[item.same_arguments]
         lines.append(
             f"  nonce {item.nonce} ({item.position}) {item.status:<7} "
             f"{item.method or 'transfer'} -> {target}{same}"
@@ -139,6 +147,14 @@ def _transfer(item: Transfer) -> str:
     elif item.token and not (item.amount and item.amount.symbol):
         what += f" of token {address(item.token)}"
     return f"{what} from {address(item.sender)} to {address(item.recipient)} ({item.via})"
+
+
+def _value_note(facts: TransactionFacts) -> str:
+    if facts.value_outcome == "returned":
+        return " (reverted: not transferred, stayed with the sender)"
+    if facts.value_outcome == "not_settled":
+        return " (pending: not transferred yet)"
+    return ""
 
 
 def _short(value: Any, limit: int = MAX_ARG_CHARS) -> str:

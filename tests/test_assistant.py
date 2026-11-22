@@ -145,7 +145,7 @@ def test_related_transactions_and_gas_notes(
 ) -> None:
     report = assistant(ethereum, http, None).analyze(CASES[case]).report
     related = report.facts.related
-    assert any(r.position == "after" and r.same_call and r.status == "success" for r in related)
+    assert any(r.position == "after" and r.same_method and r.status == "success" for r in related)
     titles = [note.title for note in report.gas_notes]
     assert "Simulate before sending" in titles
     assert "Separate approval transaction" in titles  # approve of path[0] right before

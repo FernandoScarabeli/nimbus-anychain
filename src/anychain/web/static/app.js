@@ -465,7 +465,10 @@ function headPending(analysis) {
 
 function title(facts, diagnosis) {
   if (facts.status === "failed" && diagnosis) return tr(diagnosis.headline);
-  if (facts.kind === "native_transfer") return t("titleSent", facts.value.formatted, short(facts.target?.address));
+  if (facts.kind === "native_transfer") {
+    const key = facts.status === "pending" ? "titleSending" : "titleSent";
+    return t(key, facts.value.formatted, short(facts.target?.address));
+  }
   if (facts.kind === "contract_creation") return t("titleDeployed");
   const contract = facts.target?.implementation_label || facts.target?.label || short(facts.target?.address);
   return facts.call?.function ? t("titleCalled", facts.call.function, contract) : t("titleUnknownFn", contract);
@@ -510,7 +513,8 @@ function diagnosis(report) {
   const d = report.diagnosis;
   const revert = report.facts.failure?.revert;
   const reason = revert?.message || (revert?.name ? `${revert.name}()` : null);
-  const site = (report.grounding?.snippets || []).find((s) => s.kind === "revert_site");
+  const sites = (report.grounding?.snippets || []).filter((s) => s.kind === "revert_site");
+  const site = sites.find((s) => !s.candidate) || sites[0];
   const list = (label, items) =>
     items?.length ? `<div><p class="diag-label">${esc(label)}</p><ul class="diag-list">${items.map((i) => `<li>${esc(tr(i))}</li>`).join("")}</ul></div>` : "";
   const checks = (d.state_checks || []).map((c) => `${c.description}: ${c.result} (${c.note})`);
@@ -543,9 +547,9 @@ function codeBlock(snippet) {
     .join("");
   const file = snippet.path.split("/").pop();
   return `
-    <p class="diag-label" style="margin-top:20px">${esc(t("failedCheck"))}</p>
+    <p class="diag-label" style="margin-top:20px">${esc(t(snippet.candidate ? "candidateCheck" : "failedCheck"))}</p>
     <pre class="codeblock">${body}</pre>
-    <p class="code-caption"><a class="ext" href="${esc(snippet.url)}" target="_blank" rel="noopener">${esc(t("line", file, hit || snippet.start_line))}</a> · ${esc(snippet.repository)}@${esc(snippet.commit.slice(0, 7))}${snippet.matched_by === "selector only" ? ` · ${esc(t("selectorOnly"))}` : ""}</p>`;
+    <p class="code-caption"><a class="ext" href="${esc(snippet.url)}" target="_blank" rel="noopener">${esc(t("line", file, hit || snippet.start_line))}</a> · ${esc(snippet.repository)}@${esc(snippet.commit.slice(0, 7))}${snippet.candidate ? ` · ${esc(t("candidateHint"))}` : ""}</p>`;
 }
 
 /* Explanation: progress while the model writes, then the answer. */
@@ -752,7 +756,8 @@ function factList(facts) {
         : `<code>${esc(facts.call.selector)}</code><span class="sub">${esc(t("notDecoded"))}</span>`,
     ]);
   }
-  rows.push([t("value"), esc(facts.value.formatted)]);
+  const valueNote = { returned: "valueReturned", not_settled: "valueNotSettled" }[facts.value_outcome];
+  rows.push([t("value"), esc(facts.value.formatted) + (valueNote ? `<span class="sub">${esc(t(valueNote))}</span>` : "")]);
   if (facts.fee) rows.push([t("fee"), esc(facts.fee.formatted)]);
   if (facts.gas_used != null) {
     const pct = facts.gas_limit
@@ -794,6 +799,15 @@ function apart(seconds) {
   return abs < 90 ? `${sign}${abs} s` : `${sign}${Math.round(abs / 60)} min`;
 }
 
+function relatedTags(r) {
+  if (!r.same_method) return "";
+  const tags = [t("sameMethod")];
+  if (r.same_arguments === true) tags.push(t("sameArgs"));
+  if (r.same_arguments === false) tags.push(t("diffArgs"));
+  const title = r.differing_arguments?.length ? ` title="${esc(r.differing_arguments.join(", "))}"` : "";
+  return tags.map((tag) => ` <span class="tag"${title}>${esc(tag)}</span>`).join("");
+}
+
 function relatedList(facts) {
   const status = t("txStatus");
   const current = `<li class="related-current"><span class="related">
@@ -809,7 +823,7 @@ function relatedList(facts) {
     return [...before, `<li>
       <button class="related" type="button" data-action="related" data-hash="${esc(r.hash)}" title="${esc(r.hash)}">
         <span class="dot ${dot}" aria-label="${esc(status[r.status] || r.status)}"></span>
-        <span class="related-main"><code>${esc(r.method || "transfer")}</code>${r.same_call ? ` <span class="tag">${esc(t("sameCall"))}</span>` : ""}</span>
+        <span class="related-main"><code>${esc(r.method || "transfer")}</code>${relatedTags(r)}</span>
         <span class="related-meta">${esc(t("nonce"))} ${esc(r.nonce)} · ${esc(apart(r.seconds_apart))}${r.to_label ? ` · ${esc(r.to_label)}` : ""}</span>
       </button>
     </li>`];
@@ -829,7 +843,7 @@ function securityNotes(notes) {
 function sourceList(sources) {
   const kinds = t("sourceKinds");
   const rows = sources.map(
-    (s) => `<li data-sid="${s.id}"><span class="sid">${esc(s.id.slice(1))}</span><span><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(tr(s.title))}</a><span class="kind">${esc(kinds[s.kind] || s.kind)}</span></span></li>`,
+    (s) => `<li data-sid="${s.id}"><span class="sid">${esc(s.id.slice(1))}</span><span><a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(tr(s.title))}</a><span class="kind">${esc(kinds[s.kind] || s.kind)}</span>${s.candidate ? `<span class="kind" title="${esc(t("candidateHint"))}">${esc(t("candidate"))}</span>` : ""}</span></li>`,
   );
   return `<section class="section" id="sources"><h2 class="section-title">${esc(t("sources"))}</h2><ol class="sources">${rows.join("")}</ol></section>`;
 }

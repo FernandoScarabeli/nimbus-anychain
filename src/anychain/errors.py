@@ -32,3 +32,11 @@ class RpcError(UpstreamError):
         self.code = code
         self.data = data
         super().__init__("rpc", url, f"code {code}: {message}")
+
+
+class ChainMismatchError(AnychainError):
+    """The RPC node serves a different chain than the network config declares.
+
+    Deliberately not an ``UpstreamError``: callers that tolerate a flaky upstream must not
+    swallow it, because mixing data from two networks gives confidently wrong answers.
+    """

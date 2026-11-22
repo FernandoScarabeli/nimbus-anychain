@@ -56,7 +56,17 @@ def request_key(request: httpx.Request) -> str:
 
 
 # Address history pages hold 50 full transactions; keep only what RelatedTransaction reads.
-HISTORY_KEYS = {"hash", "nonce", "block_number", "timestamp", "status", "method", "to", "fee"}
+HISTORY_KEYS = {
+    "hash",
+    "nonce",
+    "block_number",
+    "timestamp",
+    "status",
+    "method",
+    "to",
+    "fee",
+    "raw_input",
+}
 ADDRESS_KEYS = {"hash", "name"}
 
 

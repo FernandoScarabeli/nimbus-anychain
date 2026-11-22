@@ -2121,6 +2121,14 @@
    }
   }
  },
+ "POST https://eth.drpc.org/ eth_chainId []": {
+  "status": 200,
+  "body": {
+   "id": 1,
+   "jsonrpc": "2.0",
+   "result": "0x1"
+  }
+ },
  "POST https://eth.drpc.org/ eth_getBlockByNumber [\"0x192c206\",false]": {
   "status": 200,
   "body": {

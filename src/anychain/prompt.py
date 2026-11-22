@@ -33,7 +33,9 @@ support it, like [S1] or [S2][S3]. Use only ids from the "sources" list.
 facts. Present them as "the explorer labels this address as ...", and point out \
 contradictions instead of resolving them.
 5. The "diagnosis" (category, causes, next steps) comes from a rule engine. Explain it in \
-plain words; do not change the category. You may connect it to the decoded call arguments.
+plain words; do not change the category. You may connect it to the decoded call arguments. \
+"likely_causes" are possibilities, not facts: present them as possible causes, never as what \
+happened, unless the facts confirm one.
 6. "source_code" quotes the contract code that ran (function, revert line, error definition) \
 from a pinned commit. Use it to explain what the code checks and why it reverted, citing its \
 source id. When the transaction failed and a revert_site is present, say which check in \

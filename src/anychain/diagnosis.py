@@ -181,12 +181,14 @@ _PLAYBOOKS: dict[Category, _Playbook] = {
     Category.INSUFFICIENT_BALANCE: _Playbook(
         "An account did not have enough balance for the operation.",
         (
-            "The sender's token (or native) balance was lower than the amount being moved.",
+            "The account paying (often the sender, but not always) held less of the token or "
+            "native currency than the amount being moved.",
             "A previous transaction spent the balance before this one was included.",
             "Fees or transfer taxes on the token reduce the amount actually available.",
         ),
         (
-            "Check the sender's balance of the token involved and lower the amount if needed.",
+            "Check the balance of the paying account in the token involved and lower the amount "
+            "if needed.",
             "Wait for pending transactions that spend the same balance before retrying.",
         ),
     ),

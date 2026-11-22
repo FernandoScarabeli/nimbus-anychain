@@ -1,0 +1,139 @@
+# Architecture
+
+AnyChain answers one question about a transaction hash: what happened, and if it failed, why
+and what to do next. The design rests on one rule.
+
+**Facts and explanation are separate layers.** Deterministic code builds a structured,
+verifiable record of the transaction from the explorer, the RPC node and the contract source.
+The language model only receives that record and writes prose on top of it, citing the
+sources the record carries. Anything the record does not contain, the model must say it does
+not know.
+
+This rule makes citations possible, keeps the model from inventing on-chain data, and lets
+the tool degrade to a useful report when no model is available.
+
+## Request flow
+
+```mermaid
+flowchart LR
+    UI[Web page / CLI] --> API[FastAPI jobs]
+    API --> A[Assistant]
+    subgraph Deterministic
+        A --> E[TransactionExplainer]
+        E --> BS[Blockscout API v2]
+        E --> RPC[JSON-RPC node]
+        E --> R[AbiResolver]
+        R --> BS
+        R --> G[(Pinned repo checkouts)]
+        A --> D[diagnose]
+        D --> RPC
+        A --> GR[Grounder]
+        GR --> G
+        A --> GN[gas_notes]
+        A --> T[triage_questions]
+    end
+    A -->|facts JSON + sources| L[LLMClient]
+    L --> O[Ollama / Anthropic / OpenAI-compatible]
+    L --> C[check_answer]
+```
+
+1. **Collect.** `TransactionExplainer` reads the transaction, receipt, logs and internal
+   calls from Blockscout. If the explorer fails, it falls back to the RPC node and records
+   what was lost as a gap.
+2. **Decode.** `AbiResolver` follows the `abi_strategy` in the network config: verified ABI
+   from the explorer first, then the configured repositories, then standard fragments
+   (ERC-20/721/1155, WETH, `Error(string)`, `Panic(uint256)`). Proxies are resolved to their
+   implementation through the explorer or the EIP-1967 storage slot. Every decoded item keeps
+   its provenance.
+3. **Facts.** The result is a `TransactionFacts` object: parties, decoded call, transfers,
+   events, failure, the sender's neighbouring transactions, fee details, gaps, and numbered
+   sources `S1..Sn`. Each fact lists the sources it came from.
+4. **Diagnose.** For failed transactions, `diagnose` classifies the revert payload (reason
+   string, custom error name, panic code) into a category with a fixed playbook of likely
+   causes and next steps. For balance and allowance failures it reads the current state with
+   `eth_call`, labelled as current state, not state at the time of the transaction.
+5. **Ground.** `Grounder` finds the called function, the custom error definition and the
+   exact line that reverted in the pinned repositories, with permalinks to the commit. It also
+   adds pattern-based security notes (proxy admin, `tx.origin`, `delegatecall`, external calls
+   without a visible reentrancy guard, unverified code, unlimited approvals, flagged
+   addresses). These are leads for a review, not audit findings.
+6. **Gas notes.** `gas_notes` applies a few rules to the facts: a reverted transaction that
+   simulation would have caught, a high priority tip, a separate approval right before the
+   call, revert strings where custom errors would be cheaper.
+7. **Triage (optional).** Three fixed questions (who you are, what you need, how technical)
+   pause the analysis before the model writes. The answers become a `user_context` block and
+   pick the mode.
+8. **Explain.** The assistant sends the facts as JSON with a system prompt for the chosen mode
+   (`support`, `developer` or `auditor`). `check_answer` then verifies the reply: citations
+   must point to known sources, and any address or hash in the text must appear in the facts.
+   An answer without citations gets one rewrite round. Problems are reported next to the
+   answer, not hidden.
+
+Follow-up questions reuse the same conversation. The facts are sent once, with the first
+question.
+
+## Modules
+
+| Module | Responsibility |
+| --- | --- |
+| `config.py` | Network YAML, validated with pydantic, with `${VAR:-default}` expansion |
+| `http.py` | JSON client with timeouts, retries with backoff, and one log line per request |
+| `sources/blockscout.py`, `sources/rpc.py` | Explorer and node clients, normalized into `models.py` |
+| `abi/` | Selectors, decoding of calls, logs and reverts, a light Solidity scanner, the resolver |
+| `repository.py` | Shallow, sparse git checkouts of the configured repos at pinned commits |
+| `explainer.py`, `facts.py` | Building `TransactionFacts` |
+| `diagnosis.py` | Failure categories, playbooks and state checks |
+| `grounding.py` | Source snippets, revert sites and security notes |
+| `gas.py`, `triage.py` | Gas notes and the triage questions |
+| `prompt.py`, `assistant.py` | Prompt, modes, answer checks and the orchestration |
+| `llm/` | `LLMClient` protocol and the Ollama, Anthropic and OpenAI-compatible clients |
+| `observability.py` | JSON-line logs and per-analysis traces |
+| `web/` | FastAPI app, background jobs and the single page |
+| `cli.py` | `anychain explain`, `anychain chat`, `anychain serve` |
+
+## Portability
+
+Everything network-specific lives in one YAML file under `config/`: explorer URL, RPC URL,
+native currency, ABI strategy and repositories (with optional address-to-file mappings for
+contracts that are not verified on the explorer). The repository ships three networks
+(Ethereum mainnet, Sepolia, OP Mainnet). Pointing the tool at a private network, such as
+CloudWalk's, means adding one more file. The code does not change.
+
+The LLM provider is chosen through environment variables (`LLM_PROVIDER`, `LLM_MODEL`,
+`LLM_BASE_URL`). Each provider implements the same small `LLMClient` protocol, so there is no
+framework between the code and the vendor.
+
+## Graceful degradation
+
+Missing data never becomes a guess. It becomes a `Gap` with what is needed to proceed:
+
+- explorer down: the facts come from the RPC node, without labels, verified ABIs or internal calls
+- no ABI: calls and errors are shown raw, and the report says how to decode them (verify the contract, or map it to a repository file)
+- revert data unavailable: the call is re-run with `eth_call` at the previous block, labelled as a reproduction
+- repository unavailable: the code quotes are skipped and the gap is listed
+- no LLM, or the LLM fails: the page and the CLI still show the facts, the diagnosis and the sources, with the reason the explanation is missing
+
+## API and page
+
+`anychain serve` starts FastAPI on `127.0.0.1:8000`. An analysis runs in a worker thread in
+two phases: the deterministic report (seconds), then the explanation (up to minutes on a local
+model). `GET /api/analyses/{id}` returns the whole state after each step, including the live
+trace, so the page shows the facts while the model writes. Questions are queued per
+conversation. State is kept in memory; the page is plain HTML, CSS and JavaScript with no
+build step. The OpenAPI docs are at `/api/docs`.
+
+## Observability
+
+Every module logs through `logging` with an `event` field. Two sinks consume it:
+
+- `logs/anychain.jsonl`: one JSON object per event (HTTP request, repository fetch, stage,
+  LLM call with tokens and duration, answer check), tagged with the analysis `run_id`
+- the trace attached to each analysis, scoped with a context variable so concurrent analyses
+  do not mix; the CLI prints it with `--trace`, and the page shows it in a collapsible panel
+
+## Testing
+
+The tests run offline against recorded responses ("cassettes") of six real mainnet
+transactions: an ETH transfer, a USDC transfer, a Uniswap swap, a slippage revert, a custom
+error behind a proxy, and a revert in unverified code. `ANYCHAIN_RECORD=1 uv run pytest`
+refreshes them from the live services. The LLM is replaced by a fake client in tests.

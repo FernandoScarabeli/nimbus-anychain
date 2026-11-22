@@ -95,8 +95,10 @@ question.
 
 Everything network-specific lives in one YAML file under `config/`: explorer URL, RPC URL,
 native currency, ABI strategy and repositories (with optional address-to-file mappings for
-contracts that are not verified on the explorer). The repository ships three networks
-(Ethereum mainnet, Sepolia, OP Mainnet). Pointing the tool at a private network, such as
+contracts that are not verified on the explorer). The repository ships four networks
+(Ethereum mainnet, Sepolia, OP Mainnet, Celo); Celo was added with its file alone. Chain
+quirks that the explorer reports in a standard way are handled generically: Celo, for
+example, lets users pay fees in a token, and the fee is shown in that token. Pointing the tool at a private network, such as
 CloudWalk's, means adding one more file. The code does not change.
 
 The LLM provider is chosen through environment variables (`LLM_PROVIDER`, `LLM_MODEL`,

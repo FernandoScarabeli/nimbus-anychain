@@ -1,0 +1,20 @@
+# Celo mainnet (an Ethereum L2 since 2025). Added with this file only: no code changes.
+name: Celo
+chain_id: 42220
+native_currency:
+  symbol: CELO
+  decimals: 18
+
+explorer:
+  url: https://celo.blockscout.com
+
+rpc:
+  url: ${CELO_RPC_URL:-https://forno.celo.org}
+
+abi_strategy: [explorer, repository]
+
+repositories: []
+
+http:
+  timeout_seconds: 15
+  max_retries: 3

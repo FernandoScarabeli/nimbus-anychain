@@ -583,13 +583,21 @@ function renderExplanation(analysis, sources) {
   put("r-explanation", "off", `<p class="lead">${esc(t("noAi"))}</p><div class="notice">${esc(t("aiUnavailable", reason))}</div>`);
 }
 
+const TRIAGE_KEY = "anychain.triage";
+let lastTriage = {};
+try {
+  lastTriage = JSON.parse(localStorage.getItem(TRIAGE_KEY) || "{}");
+} catch {
+  /* storage unavailable: start with nothing selected */
+}
+
 function triageCard(report) {
   const questions = report.triage.map(
     (q) => `
       <div class="triage-q" data-question="${esc(q.id)}" role="radiogroup" aria-label="${esc(tr(q.question))}">
         <p class="diag-label">${esc(tr(q.question))}</p>
         <div class="suggestions">${q.options
-          .map((o) => `<button class="chip" type="button" role="radio" aria-checked="false" data-triage="${esc(o.id)}">${esc(tr(o.label))}</button>`)
+          .map((o) => `<button class="chip" type="button" role="radio" aria-checked="${lastTriage[q.id] === o.id}" data-triage="${esc(o.id)}">${esc(tr(o.label))}</button>`)
           .join("")}</div>
       </div>`,
   );
@@ -612,6 +620,14 @@ async function submitTriage(skip) {
     for (const group of document.querySelectorAll("[data-question]")) {
       const chosen = group.querySelector('[aria-checked="true"]');
       if (chosen) answers[group.dataset.question] = chosen.dataset.triage;
+    }
+  }
+  if (!skip) {
+    lastTriage = answers;
+    try {
+      localStorage.setItem(TRIAGE_KEY, JSON.stringify(answers));
+    } catch {
+      /* the next card simply starts empty */
     }
   }
   for (const button of document.querySelectorAll(".triage-actions .btn")) button.disabled = true;
@@ -780,16 +796,25 @@ function apart(seconds) {
 
 function relatedList(facts) {
   const status = t("txStatus");
-  const rows = facts.related.map((r) => {
+  const current = `<li class="related-current"><span class="related">
+      <span class="dot ${facts.status === "failed" ? "is-failed" : "is-success"}"></span>
+      <span class="related-main">${esc(t("thisTx"))}</span>
+      <span class="related-meta">${esc(t("nonce"))} ${esc(facts.nonce)}</span>
+    </span></li>`;
+  let placed = false;
+  const rows = facts.related.flatMap((r) => {
+    const before = !placed && r.position === "after" ? [current] : [];
+    if (before.length) placed = true;
     const dot = r.status === "failed" ? "is-failed" : r.status === "success" ? "is-success" : "";
-    return `<li>
+    return [...before, `<li>
       <button class="related" type="button" data-action="related" data-hash="${esc(r.hash)}" title="${esc(r.hash)}">
         <span class="dot ${dot}" aria-label="${esc(status[r.status] || r.status)}"></span>
         <span class="related-main"><code>${esc(r.method || "transfer")}</code>${r.same_call ? ` <span class="tag">${esc(t("sameCall"))}</span>` : ""}</span>
         <span class="related-meta">${esc(t("nonce"))} ${esc(r.nonce)} · ${esc(apart(r.seconds_apart))}${r.to_label ? ` · ${esc(r.to_label)}` : ""}</span>
       </button>
-    </li>`;
+    </li>`];
   });
+  if (!placed) rows.push(current);
   return `<section class="section"><h2 class="section-title">${esc(t("related"))}</h2><ul class="related-list">${rows.join("")}</ul></section>`;
 }
 

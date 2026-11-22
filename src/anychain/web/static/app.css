@@ -467,7 +467,9 @@ details[open]::details-content { block-size: auto; }
 .triage { padding: 24px 26px; border-radius: 20px; background: var(--surface); }
 .triage-title { margin: 0 0 18px; font-size: 18px; font-weight: 500; letter-spacing: -0.01em; }
 .triage-q + .triage-q { margin-top: 18px; }
-.chip[aria-checked="true"] { color: var(--pill-text); background: var(--pill); box-shadow: none; }
+.chip[aria-checked="true"], .chip[aria-checked="true"]:hover { color: var(--pill-text); background: var(--pill); box-shadow: none; }
+.related-current .related { cursor: default; background: var(--surface-2); }
+.related-current .related-main { font-size: 14px; font-weight: 500; }
 .triage-actions { display: flex; gap: 8px; margin-top: 24px; }
 
 .mode-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; font-size: 13px; color: var(--text-3); }

@@ -25,6 +25,7 @@ from anychain.observability import TraceEvent, capture_trace
 from anychain.prompt import (
     CITATION_REMINDER,
     FIRST_QUESTION,
+    UNSUPPORTED_REMINDER,
     AnswerCheck,
     check_answer,
     facts_message,
@@ -187,17 +188,25 @@ class Assistant:
         completion = self.llm.complete(system, pending)
         sources = conversation.report.sources
         check = check_answer(completion.text, conversation.llm_context, sources)
-        if not check.citations:
-            # One self-correction round: smaller local models sometimes drop the citations.
-            log.info("answer had no citations; asking for a rewrite", extra={"event": "llm_retry"})
+        reminders = _reminders(check)
+        if reminders:
+            # One self-correction round: smaller local models sometimes drop the citations or
+            # state as fact something the facts mark as unknown. Keep the better of the two.
+            log.info(
+                "answer failed checks; asking for a rewrite",
+                extra={
+                    "event": "llm_retry",
+                    "reason": "; ".join(reason for reason, _ in reminders),
+                },
+            )
             retry = [
                 *pending,
                 Message("assistant", completion.text),
-                Message("user", CITATION_REMINDER),
+                Message("user", "\n\n".join(text for _, text in reminders)),
             ]
             second = self.llm.complete(system, retry)
             second_check = check_answer(second.text, conversation.llm_context, sources)
-            if second_check.citations:
+            if _problems(second_check) < _problems(check):
                 completion, check = second, second_check
         log.info(
             "llm answered with %s/%s",
@@ -226,6 +235,23 @@ class Assistant:
             duration_ms=completion.duration_ms,
             notes=completion.notes,
         )
+
+
+def _reminders(check: AnswerCheck) -> list[tuple[str, str]]:
+    """(reason, instruction) pairs for a rewrite round; empty when the answer passed."""
+    reminders = []
+    if not check.citations:
+        reminders.append(("no citations", CITATION_REMINDER))
+    if check.unsupported_claims:
+        sentences = "\n".join(f'- "{claim}"' for claim in check.unsupported_claims)
+        reminders.append(
+            ("unsupported account claim", UNSUPPORTED_REMINDER.format(sentences=sentences))
+        )
+    return reminders
+
+
+def _problems(check: AnswerCheck) -> int:
+    return int(not check.citations) + len(check.unsupported_claims)
 
 
 def _stage(stage: str, message: str) -> None:

@@ -24,6 +24,7 @@ from pydantic import BaseModel, ConfigDict
 _RUN_ID: contextvars.ContextVar[str | None] = contextvars.ContextVar("anychain_run", default=None)
 _TRACE_FIELDS = (
     "stage",
+    "reason",
     "service",
     "method",
     "url",

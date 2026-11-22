@@ -70,7 +70,32 @@ CITATION_REMINDER = (
     "sentence that states a fact with the ids of its sources, like [S1]. Use only ids from "
     'the "sources" list.'
 )
+UNSUPPORTED_REMINDER = (
+    "These sentences state as a fact which account lacked the balance or allowance, but the "
+    "facts do not establish it (the executed contract has no ABI, so the account that failed "
+    "the check is unknown):\n{sentences}\nRewrite the whole answer with the same structure "
+    "and citations. Say that the account is not known; you may mention the sender only as one "
+    "possibility."
+)
 _CITATION = re.compile(r"\[(S\d+)\]")
+# Claims about *who* lacked funds, checked when the facts cannot tell (see unsupported_claims).
+_ACCOUNT_CATEGORIES = {"insufficient_balance", "insufficient_allowance", "token_transfer_failed"}
+_SENTENCE = re.compile(r"[^.!?\n]+[.!?]?")
+_BULLET = re.compile(r"^[-*•]\s+")
+_QUOTED = re.compile(r"\"[^\"]*\"|`[^`]*`|'[^']*'")
+_ACTOR = re.compile(r"\b(the sender|sender's|the user|your (wallet|account|balance))\b", re.I)
+_SHORTFALL = re.compile(
+    r"\b(did not have|didn't have|does not have|lacked|lacking|ran out|insufficient|"
+    r"not enough|too low|short of|lower than)\b",
+    re.I,
+)
+_RESOURCE = re.compile(r"\b(balance|funds|tokens?|allowance|approval)\b", re.I)
+_HEDGE = re.compile(
+    r"\b(may|might|could|possibl\w*|perhaps|if|whether|unknown|not known|not confirmed|"
+    r"cannot|can't|unclear|not specif\w*|not possible|one possibility|does not say|"
+    r"do not say|not determine\w*)\b",
+    re.I,
+)
 _HEX_ID = re.compile(r"0x[0-9a-fA-F]{40}(?:[0-9a-fA-F]{24})?\b")
 
 
@@ -80,6 +105,7 @@ class AnswerCheck(BaseModel):
     citations: list[str] = Field(default_factory=list)
     unknown_citations: list[str] = Field(default_factory=list)
     unknown_identifiers: list[str] = Field(default_factory=list)
+    unsupported_claims: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
 
 
@@ -121,6 +147,7 @@ def check_answer(text: str, context: dict[str, Any], sources: list[Source]) -> A
     mentioned = dict.fromkeys(match.lower() for match in _HEX_ID.findall(text))
     unknown_identifiers = [value for value in mentioned if value not in corpus]
 
+    unsupported = unsupported_claims(text, context)
     warnings = []
     if not cited:
         warnings.append("The answer cites no sources.")
@@ -131,9 +158,49 @@ def check_answer(text: str, context: dict[str, Any], sources: list[Source]) -> A
             "The answer mentions addresses or hashes that are not in the facts: "
             + ", ".join(unknown_identifiers)
         )
+    if unsupported:
+        warnings.append(
+            "The answer states which account lacked funds, but the facts do not establish it."
+        )
     return AnswerCheck(
         citations=[source_id for source_id in cited if source_id in known_ids],
         unknown_citations=unknown_citations,
         unknown_identifiers=unknown_identifiers,
+        unsupported_claims=unsupported,
         warnings=warnings,
     )
+
+
+def account_is_unknown(context: dict[str, Any]) -> bool:
+    """True when the failure is about some account's funds but the facts cannot say whose.
+
+    That is the case for balance/allowance failures in contracts without an ABI: the revert
+    message is known, the account it refers to is not (it may not be the sender at all).
+    """
+    diagnosis = context.get("diagnosis") or {}
+    if diagnosis.get("category") not in _ACCOUNT_CATEGORIES:
+        return False
+    gaps = (context.get("transaction") or {}).get("gaps") or []
+    return any(gap.get("topic") == "abi" for gap in gaps)
+
+
+def unsupported_claims(text: str, context: dict[str, Any]) -> list[str]:
+    """Sentences that blame a specific account for missing funds when that is unknown.
+
+    Deterministic and deliberately narrow: an actor (the sender, the user), a shortfall and a
+    resource in the same sentence, outside quotes, with no hedging word.
+    """
+    if not account_is_unknown(context):
+        return []
+    claims = []
+    for match in _SENTENCE.finditer(text):
+        sentence = match.group(0).strip()
+        bare = _QUOTED.sub("", sentence)
+        if (
+            _ACTOR.search(bare)
+            and _SHORTFALL.search(bare)
+            and _RESOURCE.search(bare)
+            and not _HEDGE.search(bare)
+        ):
+            claims.append(_BULLET.sub("", sentence))
+    return claims

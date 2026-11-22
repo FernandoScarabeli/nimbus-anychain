@@ -10,7 +10,7 @@ from anychain.facts import Source, SourceKind
 from anychain.http import HttpClient
 from anychain.llm.base import Completion, LLMError, Message
 from anychain.observability import capture_trace
-from anychain.prompt import check_answer, system_prompt
+from anychain.prompt import check_answer, system_prompt, unsupported_claims
 from anychain.repository import RepositoryCatalog
 
 
@@ -156,3 +156,47 @@ def test_modes_change_the_system_prompt() -> None:
     assert "Mode: support" in system_prompt()
     assert "Security review" in system_prompt(mode="auditor")
     assert "Mode: developer" in system_prompt(mode="developer")
+
+
+UNKNOWN_ACCOUNT_CONTEXT = {
+    "transaction": {"gaps": [{"topic": "abi", "detail": "No ABI found for the implementation."}]},
+    "diagnosis": {"category": "insufficient_balance"},
+    "sources": [],
+}
+
+
+def test_claims_about_who_lacked_funds_are_flagged_when_unknown() -> None:
+    text = (
+        "**Summary** This failed, likely because the sender did not have enough funds [S1].\n"
+        'It reverted with "insufficient balance" [S1]. '
+        "The transaction failed because the sender did not have enough balance [S1].\n"
+        "- The account that failed the check is not confirmed [S1].\n"
+        "- Check the sender's balance of the token and lower the amount if needed.\n"
+        "- If you are the sender, the balance may have been too low [S1]."
+    )
+    claims = unsupported_claims(text, UNKNOWN_ACCOUNT_CONTEXT)
+    assert claims == [
+        "**Summary** This failed, likely because the sender did not have enough funds [S1].",
+        "The transaction failed because the sender did not have enough balance [S1].",
+    ]
+    known = {**UNKNOWN_ACCOUNT_CONTEXT, "transaction": {"gaps": []}}
+    assert unsupported_claims(text, known) == []  # with an ABI the facts can tell
+
+
+@pytest.mark.parametrize("case", ["f3_unverified_contract"])
+def test_unsupported_claim_triggers_one_rewrite(
+    case: str, ethereum: NetworkConfig, http: HttpClient
+) -> None:
+    llm = FakeLLM(
+        [
+            "It failed because the sender did not have enough balance [S1].",
+            "It failed with insufficient balance; which account is not known [S1].",
+        ]
+    )
+    report = assistant(ethereum, http, llm).analyze(CASES[case]).report
+    assert report.answer is not None
+    assert report.answer.text.startswith("It failed with insufficient balance;")
+    assert report.answer.check.unsupported_claims == []
+    retry = next(event for event in report.trace if event.event == "llm_retry")
+    assert retry.details["reason"] == "unsupported account claim"
+    assert "account is not known" in llm.calls[1][1][-1].content

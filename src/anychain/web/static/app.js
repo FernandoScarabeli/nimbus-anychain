@@ -484,7 +484,7 @@ function head(report) {
     [t("network"), facts.network],
     facts.block_number != null ? [t("block"), facts.block_number.toLocaleString(state.lang === "pt" ? "pt-BR" : "en-US")] : null,
     time ? [t("time"), time] : null,
-    facts.fee ? [t("fee"), facts.fee.formatted] : null,
+    facts.fee ? [t("fee"), facts.fee.formatted + (facts.fee_partial ? ` (${t("feePartial")})` : "")] : null,
   ].filter(Boolean);
   return `
     <div class="tx-head">
@@ -561,7 +561,7 @@ function codeBlock(snippet) {
   return `
     <p class="diag-label" style="margin-top:20px">${esc(t(snippet.candidate ? "candidateCheck" : "failedCheck"))}</p>
     <pre class="codeblock">${body}</pre>
-    <p class="code-caption"><a class="ext" href="${esc(snippet.url)}" target="_blank" rel="noopener">${esc(t("line", file, hit || snippet.start_line))}</a> · ${esc(snippet.repository)}@${esc(snippet.commit.slice(0, 7))}${snippet.candidate ? ` · ${esc(t("candidateHint"))}` : ""}</p>`;
+    <p class="code-caption"><a class="ext" href="${esc(snippet.url)}" target="_blank" rel="noopener">${esc(t("line", file, hit || snippet.start_line))}</a> · ${snippet.origin === "verified_source" ? esc(t("verifiedSource", short(snippet.repository))) : `${esc(snippet.repository)}@${esc(snippet.commit.slice(0, 7))}`}${snippet.candidate ? ` · ${esc(t("candidateHint"))}` : ""}</p>`;
 }
 
 /* Explanation: progress while the model writes, then the answer. */
@@ -715,9 +715,17 @@ function answerBlock(answer, sources, analysis) {
         .map((m) => `<button class="chip chip-small" type="button" data-action="mode" data-mode="${m}">${esc(modes[m])}</button>`)
         .join("")}</div>`
     : "";
+  // Sentences that state facts without a source id are marked in place, so the reader sees
+  // which statements are not tied to the evidence.
+  let html = markdown(answer.text, sources);
+  for (const sentence of answer.check?.uncited_sentences || []) {
+    const plain = esc(sentence);
+    if (html.includes(plain)) html = html.replace(plain, `<span class="uncited" title="${esc(t("uncitedHint"))}">${plain}</span>`);
+  }
   return `
-    <div class="answer">${markdown(answer.text, sources)}</div>
-    ${warnings.map((w) => `<div class="notice">${esc(w)}</div>`).join("")}
+    <div class="answer">${html}</div>
+    ${warnings.map((w) => `<div class="notice">${esc(tr(w))}</div>`).join("")}
+    <p class="answer-checked">${esc(t("answerChecked"))}</p>
     <div class="answer-foot">${meta.map((m) => `<span>${m}</span>`).join("")}${
       otherLanguage ? `<button class="btn btn-quiet btn-small" type="button" data-action="reexplain">${esc(t("reExplain"))}</button>` : ""
     }</div>
@@ -770,7 +778,7 @@ function factList(facts) {
   }
   const valueNote = { returned: "valueReturned", not_settled: "valueNotSettled" }[facts.value_outcome];
   rows.push([t("value"), esc(facts.value.formatted) + (valueNote ? `<span class="sub">${esc(t(valueNote))}</span>` : "")]);
-  if (facts.fee) rows.push([t("fee"), esc(facts.fee.formatted)]);
+  if (facts.fee) rows.push([t("fee"), esc(facts.fee.formatted) + (facts.fee_partial ? `<span class="sub">${esc(t("feePartialHint"))}</span>` : "")]);
   if (facts.gas_used != null) {
     const pct = facts.gas_limit
       ? `<span class="sub">${esc(t("gasOfLimit", Math.round((facts.gas_used / facts.gas_limit) * 100), facts.gas_limit.toLocaleString(locale)))}</span>`

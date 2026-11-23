@@ -398,6 +398,8 @@ details[open]::details-content { block-size: auto; }
   background: var(--warn-bg); color: var(--warn); font-size: 14px;
 }
 .notice.is-error { background: var(--fail-bg); color: var(--fail); }
+.uncited { text-decoration: underline dotted var(--warn); text-underline-offset: 3px; cursor: help; }
+.answer-checked { margin: 12px 0 0; font-size: 13px; color: var(--text-3, var(--text-2)); }
 .lead { margin: 0; font-size: 17px; line-height: 1.65; color: var(--text-2); }
 
 /* ---------- Progress ---------- */

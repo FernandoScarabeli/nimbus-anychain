@@ -72,6 +72,10 @@ class Transaction(_Model):
     # Set when the fee was paid in a token instead of the native currency (e.g. Celo).
     fee_token_symbol: str | None = None
     fee_token_decimals: int | None = None
+    # Fee currency contract when only its address is known (Celo, read from the RPC node).
+    fee_token_address: str | None = None
+    # Why ``fee`` may be lower than what was actually charged (a component it lacks).
+    fee_incomplete: str | None = None
 
 
 class RelatedTransaction(_Model):
@@ -140,6 +144,8 @@ class ContractInfo(_Model):
     file_path: str | None = None
     compiler_version: str | None = None
     language: str | None = None
+    # Verified source files (path -> text), used to tell whether repository code is what ran.
+    sources: dict[str, str] = Field(default_factory=dict, repr=False)
 
 
 class TokenInfo(_Model):

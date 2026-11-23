@@ -40,12 +40,14 @@ that transaction. You may connect it to the decoded call arguments. \
 "likely_causes" are possibilities, not facts: present them as possible causes, never as what \
 happened, unless the facts confirm one.
 6. "source_code" quotes contract code located for this transaction (function, revert line, \
-error definition) from a pinned commit. Use it to explain what the code checks, citing its \
-source id. When the transaction failed and a revert_site without "candidate" is present, \
-say which check in the code failed (quote the condition) in **Why it failed**. Entries \
-with "candidate": true were found only by matching text or a selector, so nothing confirms \
-that this code executed: present them as "possibly" or "a matching check in", never as the \
-exact line that failed or the code that ran. \
+error definition), either from the explorer's verified source of the executed contract or \
+from a pinned repository commit; "matched_by" says how it was tied to the transaction. Use it \
+to explain what the code checks, citing its source id. When the transaction failed and a \
+revert_site without "candidate" is present, say which check in the code failed (quote the \
+condition) in **Why it failed**. Entries with "candidate": true are not proven to be the code \
+that ran (found by a name, a selector or text, or not identical to the deployed source): \
+present them as "possibly" or "a matching check in", never as the exact line that failed or \
+the code that ran. Never claim that a repository commit is what was deployed. \
 "security_notes" are pattern-based hints, not findings of an audit: present them as points \
 worth checking.
 7. Use the "formatted" amounts exactly. Shorten addresses only as 0x1234…abcd, never \
@@ -105,10 +107,35 @@ ATTRIBUTION_REMINDER = (
     "structure and citations, saying the action had already been completed and that who "
     "completed it is not known from these facts."
 )
+NUMBER_REMINDER = (
+    "These numbers are not in the facts: {numbers}. Rewrite the whole answer with the same "
+    "structure and citations, using only numbers that appear in the facts (gas, fees, "
+    "amounts, nonces, blocks) and no estimates."
+)
+UNCITED_REMINDER = (
+    "These sentences state facts without a source id:\n{sentences}\nRewrite the whole answer "
+    "with the same content, ending each of them with the ids of the sources that support it, "
+    "or remove the sentence if no source supports it."
+)
 _CITATION = re.compile(r"\[(S\d+)\]")
+# Any number in the answer that is not part of an identifier, a citation or a standard name
+# (ERC-20, uint256, EIP-1559): checked against every number in the facts.
+_NUMBER = re.compile(r"(?<![\w.,\-/:#\[])(\d[\d.,]*\d|\d)(?![\w%\-]|[.,]\d)")
+_NOT_NUMBERS = re.compile(
+    r"0x[0-9a-fA-F]+|\[S\d+\]|\d{4}-\d{2}-\d{2}(?:[T ][\d:.]+Z?)?|\b\d{1,2}:\d{2}(?::\d{2})?\b"
+)
+# Words that make a sentence a statement about this transaction, so it needs a source id.
+_FACT_WORD = re.compile(
+    r"\b(fail\w*|revert\w*|succe\w*|transferr\w*|sent|received|paid|fees?|gas|called|"
+    r"emitted|balance|allowance|approv\w*|falh\w*|reverteu|enviou|recebeu|pagou|taxa|"
+    r"chamou|saldo)\b",
+    re.I,
+)
+_HEADING = re.compile(r"^\s*(\*\*[^*]+\*\*|#+ .*)\s*$")
 # Claims about *who* lacked funds, checked when the facts cannot tell (see unsupported_claims).
 _ACCOUNT_CATEGORIES = {"insufficient_balance", "insufficient_allowance", "token_transfer_failed"}
-_SENTENCE = re.compile(r"[^.!?\n]+[.!?]?")
+# A sentence ends at . ! or ? followed by a space or the end, so "0.00042 ETH" stays whole.
+_SENTENCE = re.compile(r"(?:[^.!?\n]|[.!?](?=[^\s.!?]))+[.!?]*")
 _BULLET = re.compile(r"^[-*•]\s+")
 _QUOTED = re.compile(r"\"[^\"]*\"|`[^`]*`|'[^']*'")
 _ACTOR = re.compile(r"\b(the sender|sender's|the user|your (wallet|account|balance))\b", re.I)
@@ -159,6 +186,8 @@ class AnswerCheck(BaseModel):
     unsupported_claims: list[str] = Field(default_factory=list)
     attribution_claims: list[str] = Field(default_factory=list)
     unknown_amounts: list[str] = Field(default_factory=list)
+    unknown_numbers: list[str] = Field(default_factory=list)
+    uncited_sentences: list[str] = Field(default_factory=list)
     status_claims: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
 
@@ -205,6 +234,8 @@ def check_answer(text: str, context: dict[str, Any], sources: list[Source]) -> A
     amounts = unknown_amounts(text, context)
     contradictions = status_claims(text, context)
     attributions = attribution_claims(text, context)
+    numbers = unknown_numbers(text, context)
+    uncited = uncited_sentences(text) if cited else []
     warnings = []
     if not cited:
         warnings.append("The answer cites no sources.")
@@ -228,6 +259,15 @@ def check_answer(text: str, context: dict[str, Any], sources: list[Source]) -> A
         warnings.append(
             "The answer states amounts that are not in the facts: " + ", ".join(amounts) + "."
         )
+    if numbers:
+        warnings.append(
+            "The answer states numbers that are not in the facts: " + ", ".join(numbers) + "."
+        )
+    if uncited:
+        warnings.append(
+            f"{len(uncited)} sentence(s) state facts without a source id; they are not tied "
+            "to the evidence."
+        )
     if contradictions:
         status = (context.get("transaction") or {}).get("status")
         warnings.append(f"The answer says the transaction succeeded, but its status is {status}.")
@@ -238,6 +278,8 @@ def check_answer(text: str, context: dict[str, Any], sources: list[Source]) -> A
         unsupported_claims=unsupported,
         attribution_claims=attributions,
         unknown_amounts=amounts,
+        unknown_numbers=numbers,
+        uncited_sentences=uncited,
         status_claims=contradictions,
         warnings=warnings,
     )
@@ -318,6 +360,65 @@ def unknown_amounts(text: str, context: dict[str, Any]) -> list[str]:
         if not any(_matches(value, fact) for value in candidates for fact in facts_values):
             problems.append(match.group(0).strip())
     return list(dict.fromkeys(problems))
+
+
+def unknown_numbers(text: str, context: dict[str, Any]) -> list[str]:
+    """Numbers in the answer that no number in the facts equals or rounds to.
+
+    Complements ``unknown_amounts`` (numbers with a token symbol): a cited "42,000 gas" when
+    the facts say 21000 is caught here. Small integers (under 100: counts, list items, a
+    single retry) and percentages are left alone, since they are often worded, not copied.
+    """
+    corpus = _NOT_NUMBERS.sub(" ", json.dumps(context, default=str, ensure_ascii=False))
+    known = {
+        value
+        for match in _NUMBER.finditer(corpus.replace('"', " "))
+        for value in _parse_number(match.group(1), english_only=True)
+    }
+    symbols = {symbol.upper() for _, symbol in _AMOUNT.findall(corpus)}
+    bare = _NOT_NUMBERS.sub(" ", _QUOTED.sub(" ", text))
+    problems = []
+    for match in _NUMBER.finditer(bare):
+        number = match.group(1)
+        follows = bare[match.end() :].lstrip()
+        word = re.match(r"[A-Za-z][A-Za-z0-9.]{0,11}", follows)
+        if word and word.group(0).upper() in symbols:
+            continue  # an amount of a known asset: unknown_amounts checks it per symbol
+        values = _parse_number(number)
+        if all(value < 100 and value == value.to_integral_value() for value in values):
+            continue
+        if not any(_matches(value, fact) for value in values for fact in known):
+            problems.append(number)
+    return list(dict.fromkeys(problems))
+
+
+def uncited_sentences(text: str) -> list[str]:
+    """Sentences that state a fact about the transaction but carry no source id.
+
+    A sentence counts as factual when it has a number, an address/hash or a word such as
+    failed, paid or fee; hedged sentences (what is not known), questions and headings do not
+    need a citation. A citation right after the sentence's full stop still counts.
+    """
+    sentences = []
+    for line in text.splitlines():
+        if _HEADING.match(line):
+            continue
+        for match in _SENTENCE.finditer(line):
+            sentence = match.group(0).strip()
+            after = line[match.end() : match.end() + 8]
+            bare = _QUOTED.sub("", sentence)
+            if (
+                not sentence
+                or sentence.endswith("?")
+                or _CITATION.search(sentence)
+                or _CITATION.match(after.lstrip())
+                or _HEDGE.search(bare)
+                or not (_FACT_WORD.search(bare) or re.search(r"\d|0x[0-9a-f]", bare, re.I))
+                or len(bare.split()) < 4
+            ):
+                continue
+            sentences.append(_BULLET.sub("", sentence))
+    return sentences
 
 
 def status_claims(text: str, context: dict[str, Any]) -> list[str]:

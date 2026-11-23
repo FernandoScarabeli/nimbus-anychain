@@ -6,10 +6,12 @@ Only the endpoints the assistant needs are wrapped. Responses are normalized int
 
 from __future__ import annotations
 
+import functools
+from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
-from anychain.errors import NotFoundError
+from anychain.errors import NotFoundError, UpstreamError
 from anychain.http import HttpClient
 from anychain.models import (
     AddressInfo,
@@ -28,6 +30,24 @@ from anychain.models import (
 
 SERVICE = "explorer"
 MAX_PAGES = 10  # hard stop for paginated endpoints; a single tx rarely needs more than one page
+
+
+def _shape_checked[**P, R](method: Callable[P, R]) -> Callable[P, R]:
+    """Turn a malformed explorer answer (HTTP 200 without the expected fields) into an
+    ``UpstreamError``, so callers degrade to the RPC node exactly as for an outage."""
+
+    @functools.wraps(method)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+        try:
+            return method(*args, **kwargs)
+        except (KeyError, TypeError, ValueError, AttributeError, IndexError) as exc:
+            client = args[0]
+            url = client.base_url if isinstance(client, BlockscoutClient) else SERVICE
+            raise UpstreamError(
+                SERVICE, url, f"unexpected response shape in {method.__name__} ({exc!r})"
+            ) from exc
+
+    return wrapper
 
 
 class BlockscoutClient:
@@ -49,10 +69,12 @@ class BlockscoutClient:
     def api_url(self, path: str) -> str:
         return f"{self._api}/{path.lstrip('/')}"
 
+    @_shape_checked
     def transaction(self, tx_hash: str) -> ExplorerTransaction:
         data = self._http.get_json(SERVICE, self.api_url(f"transactions/{tx_hash}"))
         return _parse_transaction(data)
 
+    @_shape_checked
     def logs(self, tx_hash: str) -> Page[Log]:
         items = self._paginate(f"transactions/{tx_hash}/logs")
         logs = [
@@ -66,6 +88,7 @@ class BlockscoutClient:
         ]
         return Page(sorted(logs, key=lambda log: log.index), truncated=items.truncated)
 
+    @_shape_checked
     def internal_calls(self, tx_hash: str) -> Page[InternalCall]:
         items = self._paginate(f"transactions/{tx_hash}/internal-transactions")
         calls = [
@@ -82,6 +105,7 @@ class BlockscoutClient:
         ]
         return Page(sorted(calls, key=lambda call: call.index), truncated=items.truncated)
 
+    @_shape_checked
     def contract(self, address: str) -> ContractInfo | None:
         """Verified-contract metadata, or None when the address has no contract page."""
         try:
@@ -98,8 +122,10 @@ class BlockscoutClient:
             file_path=data.get("file_path"),
             compiler_version=data.get("compiler_version"),
             language=data.get("language"),
+            sources=_verified_sources(data),
         )
 
+    @_shape_checked
     def token(self, address: str) -> TokenInfo | None:
         try:
             data = self._http.get_json(SERVICE, self.api_url(f"tokens/{address}"))
@@ -114,6 +140,7 @@ class BlockscoutClient:
             type=data.get("type"),
         )
 
+    @_shape_checked
     def sent_transactions(
         self, address: str, up_to_block: int, limit: int = 50
     ) -> list[RelatedTransaction]:
@@ -196,6 +223,22 @@ def _parse_transaction(data: dict[str, Any]) -> ExplorerTransaction:
         result=data.get("result"),
         method=data.get("method"),
     )
+
+
+def _verified_sources(data: dict[str, Any]) -> dict[str, str]:
+    """Verified source files by path. Absolute build paths (/Users/x/repo/contracts/A.sol)
+    are shortened to the project-relative part, which is what a reader recognizes."""
+    files: dict[str, str] = {}
+    entries = [{"file_path": data.get("file_path"), "source_code": data.get("source_code")}]
+    entries += [item for item in data.get("additional_sources") or [] if isinstance(item, dict)]
+    for item in entries:
+        if item.get("source_code"):
+            path = str(item.get("file_path") or f"source{len(files)}.sol")
+            if path.startswith("/"):
+                marker = path.rfind("/contracts/")
+                path = path[marker + 1 :] if marker >= 0 else path.rsplit("/", 1)[-1]
+            files[path] = str(item["source_code"])
+    return files
 
 
 def _gas_token(data: dict[str, Any]) -> dict[str, Any]:

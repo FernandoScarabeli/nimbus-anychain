@@ -4,6 +4,8 @@
 #
 #   scripts/demo.sh             # CLI demo, then the web page on http://127.0.0.1:8000
 #   scripts/demo.sh --no-serve  # CLI demo only
+#   scripts/demo.sh --offline   # no network, explorer, RPC or LLM: replays the recorded
+#                               # responses in tests/cassettes (deterministic reports only)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -11,7 +13,21 @@ if ! command -v uv >/dev/null; then
   echo "uv is required: https://docs.astral.sh/uv/getting-started/installation/" >&2
   exit 1
 fi
-uv sync --quiet
+offline=false
+serve=true
+for arg in "$@"; do
+  case "$arg" in
+    --offline) offline=true; serve=false ;;
+    --no-serve) serve=false ;;
+    *) echo "unknown option: $arg" >&2; exit 2 ;;
+  esac
+done
+
+if $offline; then
+  uv sync --quiet --offline 2>/dev/null || uv sync --quiet
+else
+  uv sync --quiet
+fi
 [ -f .env ] || cp .env.example .env
 
 # Resolve the LLM settings exactly as the CLI does (environment first, then .env), so a
@@ -26,7 +42,10 @@ provider="$(llm_setting LLM_PROVIDER ollama | tr '[:upper:]' '[:lower:]')"
 
 llm_flag=()
 ollama_url="$(llm_setting LLM_BASE_URL http://localhost:11434)"
-if [ "$provider" = "ollama" ] && ! curl -sf "$ollama_url/api/tags" >/dev/null; then
+if $offline; then
+  echo "Offline replay: explorer and RPC answers come from tests/cassettes; no LLM is called."
+  llm_flag=(--no-llm --replay tests/cassettes)
+elif [ "$provider" = "ollama" ] && ! curl -sf "$ollama_url/api/tags" >/dev/null; then
   echo "Ollama is not reachable at $ollama_url; showing the deterministic reports only."
   echo "Start it (ollama serve) and pull the model (ollama pull qwen3:14b) for AI explanations."
   llm_flag=(--no-llm)
@@ -48,7 +67,7 @@ explain "Failed bridge fill (custom error behind a proxy)" \
 
 printf '\nEvery request, repository fetch and LLM call is logged in logs/anychain.jsonl\n'
 
-if [ "${1:-}" != "--no-serve" ]; then
+if $serve; then
   printf '\nWeb page on http://127.0.0.1:8000 (Ctrl+C to stop)\n'
   exec uv run anychain serve
 fi

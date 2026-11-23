@@ -77,9 +77,16 @@ class HttpClient:
         headers: dict[str, str] | None = None,
         display_url: str | None = None,
     ) -> Any:
-        """POST JSON. ``display_url`` replaces ``url`` in logs and errors (secret endpoints)."""
+        """POST JSON. Logs, traces and errors show ``display_url``, by default the endpoint's
+        origin only: POST endpoints (RPC nodes, LLM providers) often carry a key in the path
+        or query string."""
         return self._request(
-            service, "POST", url, json=payload, headers=headers, display_url=display_url
+            service,
+            "POST",
+            url,
+            json=payload,
+            headers=headers,
+            display_url=display_url or public_url(url),
         )
 
     def _request(

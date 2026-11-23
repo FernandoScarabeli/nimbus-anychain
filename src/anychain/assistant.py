@@ -19,7 +19,7 @@ from anychain.diagnosis import Diagnosis, diagnose
 from anychain.explainer import TransactionExplainer
 from anychain.facts import Source, SourceKind, TransactionFacts
 from anychain.gas import GasNote, gas_notes
-from anychain.grounding import Grounder, Grounding
+from anychain.grounding import DeployedCode, Grounder, Grounding
 from anychain.llm.base import LLMClient, LLMError, Message
 from anychain.observability import TraceEvent, capture_trace
 from anychain.prompt import (
@@ -27,7 +27,9 @@ from anychain.prompt import (
     ATTRIBUTION_REMINDER,
     CITATION_REMINDER,
     FIRST_QUESTION,
+    NUMBER_REMINDER,
     STATUS_REMINDER,
+    UNCITED_REMINDER,
     UNSUPPORTED_REMINDER,
     AnswerCheck,
     check_answer,
@@ -137,7 +139,9 @@ class Assistant:
         _stage("diagnosis", "classifying the outcome")
         diagnosis = diagnose(facts, self.ctx.rpc, self.ctx.explorer)
         _stage("grounding", "locating the contract source code")
-        grounding = Grounder(self.ctx.repositories).ground(facts, self._contract_names(facts))
+        grounding = Grounder(self.ctx.repositories).ground(
+            facts, self._contract_names(facts), self._deployed_code(facts)
+        )
         notes = gas_notes(facts, grounding)
         sources = _all_sources(facts, diagnosis, grounding)
         report = Report(
@@ -170,6 +174,22 @@ class Assistant:
         log.info("analysis finished", extra={"event": "analysis_end"})
         conversation.report = conversation.report.model_copy(
             update={"answer": answer, "llm_error": llm_error}
+        )
+
+    def _deployed_code(self, facts: TransactionFacts) -> DeployedCode | None:
+        """The explorer's record of the code that ran (the implementation, for proxies)."""
+        target = facts.target
+        if target is None or facts.call is None:
+            return None
+        logic = self.ctx.resolver.resolve(target.address).logic_address
+        info = self.ctx.resolver.contract(logic)
+        if info is None:
+            return None
+        return DeployedCode(
+            address=logic,
+            url=self.ctx.explorer.contract_code_url(logic),
+            compiler_version=info.compiler_version,
+            sources=info.sources if info.is_verified else {},
         )
 
     def _contract_names(self, facts: TransactionFacts) -> list[str]:
@@ -259,6 +279,12 @@ def _reminders(check: AnswerCheck) -> list[tuple[str, str]]:
     if check.status_claims:
         sentences = "\n".join(f'- "{claim}"' for claim in check.status_claims)
         reminders.append(("contradicts status", STATUS_REMINDER.format(sentences=sentences)))
+    if check.unknown_numbers:
+        numbers = ", ".join(check.unknown_numbers)
+        reminders.append(("number not in facts", NUMBER_REMINDER.format(numbers=numbers)))
+    if check.uncited_sentences:
+        sentences = "\n".join(f'- "{claim}"' for claim in check.uncited_sentences)
+        reminders.append(("uncited facts", UNCITED_REMINDER.format(sentences=sentences)))
     return reminders
 
 
@@ -269,6 +295,8 @@ def _problems(check: AnswerCheck) -> int:
         + len(check.attribution_claims)
         + len(check.unknown_amounts)
         + len(check.status_claims)
+        + len(check.unknown_numbers)
+        + len(check.uncited_sentences)
     )
 
 
@@ -297,6 +325,10 @@ def _all_sources(
         )
     for snippet in grounding.snippets:
         where = f"{snippet.contract}.{snippet.name}" if snippet.contract else snippet.name
+        if snippet.origin == "verified_source":
+            title = f"{where} ({snippet.kind}) in the verified source of {snippet.repository}"
+            add(SourceKind.EXPLORER, title, snippet.url, snippet.candidate)
+            continue
         title = f"{where} ({snippet.kind}) in {snippet.repository}@{snippet.commit[:7]}"
         add(SourceKind.REPOSITORY, title, snippet.url, snippet.candidate)
     return sources

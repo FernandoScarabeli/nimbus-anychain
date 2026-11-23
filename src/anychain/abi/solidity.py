@@ -21,6 +21,7 @@ _PARENT = re.compile(r"([A-Za-z_][\w.]*)\s*(?:\([^)]*\))?\s*(?:,|$)")
 _STRUCT = re.compile(r"\bstruct\s+([A-Za-z_]\w*)\s*\{([^}]*)\}")
 _ENUM = re.compile(r"\benum\s+([A-Za-z_]\w*)\s*\{")
 _VALUE_TYPE = re.compile(r"\btype\s+([A-Za-z_]\w*)\s+is\s+([A-Za-z_]\w*)\s*;")
+_PRAGMA = re.compile(r"\bpragma\s+solidity\s+([^;]+);")
 _QUALIFIERS = {"memory", "calldata", "storage", "indexed", "payable", "transient"}
 _ELEMENTARY = re.compile(r"^(address|bool|string|bytes\d*|u?int\d*|u?fixed[\dx]*)$")
 _ALIASES = {"uint": "uint256", "int": "int256", "byte": "bytes1", "ufixed": "ufixed128x18"}
@@ -89,6 +90,18 @@ class SourceIndex:
 
     def lines(self, path: str, start: int, end: int) -> str:
         return "\n".join(self._texts[path][start - 1 : end])
+
+    def normalized(self, definition: Definition) -> str:
+        """The definition's code without comments and with whitespace collapsed, so two
+        copies of the same function compare equal across formatting and comment changes."""
+        code = self.lines(definition.file, definition.start_line, definition.end_line)
+        return " ".join(_strip_comments_and_strings(code, strings=False).split())
+
+    def pragma(self, path: str) -> str | None:
+        """The ``pragma solidity`` constraint of a file, e.g. '=0.6.6' or '^0.8.0'."""
+        text = "\n".join(self._texts.get(path, []))
+        match = _PRAGMA.search(_strip_comments_and_strings(text))
+        return " ".join(match[1].split()) if match else None
 
     def files(self) -> list[str]:
         return list(self._texts)
@@ -282,8 +295,9 @@ def _next_of(text: str, start: int, chars: str) -> int:
     return -1
 
 
-def _strip_comments_and_strings(text: str) -> str:
-    """Blank out comments and string contents, keeping offsets and newlines intact."""
+def _strip_comments_and_strings(text: str, strings: bool = True) -> str:
+    """Blank out comments and (unless ``strings`` is False) string contents, keeping offsets
+    and newlines intact."""
     out = list(text)
     position, length = 0, len(text)
     while position < length:
@@ -302,11 +316,55 @@ def _strip_comments_and_strings(text: str) -> str:
             end = position + 1
             while end < length and text[end] != char:
                 end += 2 if text[end] == "\\" else 1
-            _blank(out, position + 1, min(end, length))
+            if strings:
+                _blank(out, position + 1, min(end, length))
             position = end + 1
         else:
             position += 1
     return "".join(out)
+
+
+def compiler_admits(pragma: str, compiler_version: str) -> bool | None:
+    """Whether a compiler version (``v0.6.12+commit.27d51765``) satisfies a pragma constraint
+    (``=0.6.6``, ``^0.8.0``, ``>=0.7.0 <0.9.0``, ``0.8.4 || ^0.8.10``); None if unparseable."""
+    version = _version(compiler_version)
+    if version is None:
+        return None
+    results = []
+    for alternative in pragma.split("||"):
+        terms = re.findall(r"(\^|~|>=|<=|>|<|=)?\s*v?(\d+(?:\.\d+){0,2})", alternative)
+        if not terms:
+            return None
+        results.append(
+            all(_satisfies(version, op, _version(number) or (0,)) for op, number in terms)
+        )
+    return any(results)
+
+
+def _version(text: str) -> tuple[int, ...] | None:
+    match = re.search(r"(\d+)\.(\d+)(?:\.(\d+))?", text)
+    if not match:
+        return None
+    return tuple(int(part or 0) for part in match.groups())
+
+
+def _satisfies(version: tuple[int, ...], op: str, bound: tuple[int, ...]) -> bool:
+    bound = (bound + (0, 0, 0))[:3]
+    if op in ("", "="):
+        return version == bound
+    if op == ">=":
+        return version >= bound
+    if op == "<=":
+        return version <= bound
+    if op == ">":
+        return version > bound
+    if op == "<":
+        return version < bound
+    if op == "^":  # same left-most non-zero component
+        upper = (bound[0] + 1, 0, 0) if bound[0] else (0, bound[1] + 1, 0)
+        return bound <= version < upper
+    upper = (bound[0], bound[1] + 1, 0)  # ~
+    return bound <= version < upper
 
 
 def _blank(out: list[str], start: int, end: int) -> None:

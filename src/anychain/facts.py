@@ -180,6 +180,8 @@ class TransactionFacts(_Model):
     value: Amount  # native value attached to the transaction (proposed, see value_outcome)
     value_outcome: ValueOutcome = ValueOutcome.NONE
     fee: Amount | None
+    # True when the fee shown lacks a component (an L1 data fee, ...): see the "fee" gap.
+    fee_partial: bool = False
     gas_used: int | None
     gas_limit: int | None
     gas_price_gwei: str | None

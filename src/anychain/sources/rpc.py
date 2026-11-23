@@ -58,7 +58,10 @@ class RpcClient:
         if tx.get("blockNumber"):
             block = self._call("eth_getBlockByNumber", [tx["blockNumber"], False])
             timestamp = datetime.fromtimestamp(int(block["timestamp"], 16), tz=UTC)
-        return _parse_transaction(tx, receipt, timestamp), _parse_logs(receipt)
+        try:
+            return _parse_transaction(tx, receipt, timestamp), _parse_logs(receipt)
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            raise UpstreamError(SERVICE, self.url, f"malformed transaction data ({exc!r})") from exc
 
     def call(
         self,
@@ -132,6 +135,7 @@ class RpcClient:
 def _parse_transaction(
     tx: dict[str, Any], receipt: dict[str, Any] | None, timestamp: datetime | None
 ) -> Transaction:
+    fee_incomplete = None
     if receipt is None:
         status = TxStatus.PENDING
         gas_used = fee = None
@@ -140,7 +144,9 @@ def _parse_transaction(
         gas_used = _hex(receipt.get("gasUsed"))
         price = _hex(receipt.get("effectiveGasPrice")) or _hex(tx.get("gasPrice"))
         fee = gas_used * price if gas_used is not None and price is not None else None
+        fee, fee_incomplete = _rollup_fee(fee, receipt)
     created = receipt.get("contractAddress") if receipt else None
+    fee_currency = tx.get("feeCurrency")  # Celo fee abstraction: fee paid in this token
     return Transaction(
         hash=tx["hash"].lower(),
         status=status,
@@ -159,7 +165,28 @@ def _parse_transaction(
         type=_hex(tx.get("type")),
         max_fee=_hex(tx.get("maxFeePerGas")),
         max_priority_fee=_hex(tx.get("maxPriorityFeePerGas")),
+        fee_token_address=fee_currency.lower() if fee_currency else None,
+        fee_incomplete=fee_incomplete,
     )
+
+
+def _rollup_fee(fee: int | None, receipt: dict[str, Any]) -> tuple[int | None, str | None]:
+    """Add the L1 data fee that OP Stack receipts report separately from gas x price.
+
+    Returns the fee and, when a component is known to exist but cannot be computed from the
+    receipt, why the fee is incomplete (so it is shown as partial, never as the total).
+    """
+    if fee is None:
+        return None, None
+    reason = None
+    l1_fee = _hex(receipt.get("l1Fee"))
+    if l1_fee is not None:
+        fee += l1_fee
+    elif receipt.get("l1GasUsed") or receipt.get("l1GasPrice"):
+        reason = "the L1 data fee is not in the node's receipt"
+    if _hex(receipt.get("operatorFeeScalar")) or _hex(receipt.get("operatorFeeConstant")):
+        reason = "the OP Stack operator fee is not included"
+    return fee, reason
 
 
 def _parse_logs(receipt: dict[str, Any] | None) -> list[Log]:

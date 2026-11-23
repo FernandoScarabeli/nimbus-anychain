@@ -4,7 +4,9 @@ An analysis has two phases with very different costs: the deterministic report (
 repositories; a few seconds) and the LLM explanation (up to minutes on a local model). Both run
 in a worker thread; the API exposes the state after every step, so the page can show the facts
 as soon as they exist and the trace while it grows. Follow-up questions run the same way and
-are serialized per conversation, after the first explanation.
+are serialized per conversation, after the first explanation: they wait in the analysis's
+own queue (not in the worker pool), so questions asked early can never occupy the workers that
+the explanation itself needs.
 """
 
 from __future__ import annotations
@@ -77,6 +79,7 @@ class Analysis:
     questions: list[Question] = field(default_factory=list)
     finished: float | None = None
     explained: threading.Event = field(default_factory=threading.Event)
+    draining: bool = False  # a worker is answering this analysis's queued questions
     lock: threading.Lock = field(default_factory=threading.Lock)
 
     def set_phase(self, phase: Phase) -> None:
@@ -132,7 +135,7 @@ class AnalysisStore:
         with self._lock:
             question = Question(id=len(analysis.questions) + 1, text=text)
             analysis.questions.append(question)
-        self._submit(lambda: self._answer(analysis, question))
+        self._pump(analysis)
         return question
 
     def answer_triage(self, analysis: Analysis, answers: dict[str, str]) -> None:
@@ -174,14 +177,37 @@ class AnalysisStore:
         except Exception as exc:
             log.exception("explanation crashed", extra={"event": "api_error"})
             self._fail(analysis, f"Unexpected error: {exc}")
+            return
+        self._pump(analysis)
 
-    @staticmethod
-    def _fail(analysis: Analysis, message: str) -> None:
+    def _fail(self, analysis: Analysis, message: str) -> None:
         analysis.error = message
         analysis.set_phase(Phase.FAILED)
+        self._pump(analysis)
+
+    def _pump(self, analysis: Analysis) -> None:
+        """Start answering queued questions once the first explanation is over."""
+        with self._lock:
+            if analysis.draining or not analysis.explained.is_set():
+                return
+            if not any(q.status is QuestionStatus.QUEUED for q in analysis.questions):
+                return
+            analysis.draining = True
+        self._submit(lambda: self._drain(analysis))
+
+    def _drain(self, analysis: Analysis) -> None:
+        while True:
+            with self._lock:
+                question = next(
+                    (q for q in analysis.questions if q.status is QuestionStatus.QUEUED), None
+                )
+                if question is None:
+                    analysis.draining = False
+                    return
+                question.status = QuestionStatus.RUNNING
+            self._answer(analysis, question)
 
     def _answer(self, analysis: Analysis, question: Question) -> None:
-        analysis.explained.wait()
         conversation = analysis.conversation
         if conversation is None or conversation.assistant.llm is None:
             question.error = "The language model is not available for this analysis."

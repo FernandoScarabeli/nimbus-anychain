@@ -46,6 +46,7 @@ def render_facts(facts: TransactionFacts) -> str:
         else f"Created contract: {address(facts.created_contract)}",
         f"Value: {facts.value.formatted}{_value_note(facts)}"
         + f" | Fee: {facts.fee.formatted if facts.fee else '-'}"
+        + (" (partial)" if facts.fee_partial else "")
         + (
             f" | Gas used {facts.gas_used:,} of {facts.gas_limit:,}"
             if facts.gas_used and facts.gas_limit
@@ -188,8 +189,12 @@ def render_grounding(grounding: Grounding) -> str:
     lines = []
     for snippet in grounding.snippets:
         where = f"{snippet.contract}.{snippet.name}" if snippet.contract else snippet.name
-        lines.append(f"Source: {where} [{snippet.kind}, matched by {snippet.matched_by}]")
-        lines.append(f"  {snippet.url}")
+        status = "candidate, not proven to be what ran" if snippet.candidate else "confirmed"
+        lines.append(f"Source: {where} [{snippet.kind}, {status}; matched by {snippet.matched_by}]")
+        if snippet.origin == "verified_source":
+            lines.append(f"  {snippet.path} in the explorer's verified source: {snippet.url}")
+        else:
+            lines.append(f"  {snippet.url}")
         numbered = snippet.code.splitlines()
         lines += [f"  {snippet.start_line + n:>5} | {text}" for n, text in enumerate(numbered)]
         if snippet.truncated:

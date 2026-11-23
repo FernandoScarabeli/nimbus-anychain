@@ -18,6 +18,7 @@ import pytest
 
 from anychain.config import NetworkConfig, load_network_config
 from anychain.http import HttpClient
+from anychain.replay import ReplayTransport, request_key
 
 CASSETTES = Path(__file__).parent / "cassettes"
 CONFIG_DIR = Path(__file__).parent.parent / "config"
@@ -25,8 +26,6 @@ RECORDING = os.environ.get("ANYCHAIN_RECORD") == "1"
 
 # Explorer fields the code never reads; dropped so cassettes stay small and stable.
 TRIMMED_KEYS = {
-    "source_code",
-    "additional_sources",
     "deployed_bytecode",
     "creation_bytecode",
     "compiler_settings",
@@ -44,15 +43,6 @@ TRIMMED_KEYS = {
     "total_supply",
     "icon_url",
 }
-
-
-def request_key(request: httpx.Request) -> str:
-    """Stable identity of a request. JSON-RPC ids are ignored, method and params are not."""
-    if request.method == "POST":
-        body = json.loads(request.content)
-        params = json.dumps(body.get("params"), sort_keys=True, separators=(",", ":"))
-        return f"POST {request.url} {body.get('method')} {params}"
-    return f"{request.method} {request.url}"
 
 
 # Address history pages hold 50 full transactions; keep only what RelatedTransaction reads.
@@ -89,21 +79,6 @@ def _trim(value: Any) -> Any:
     return value
 
 
-class ReplayTransport(httpx.BaseTransport):
-    def __init__(self, entries: dict[str, Any]) -> None:
-        self.entries = entries
-
-    def handle_request(self, request: httpx.Request) -> httpx.Response:
-        key = request_key(request)
-        if key not in self.entries:
-            raise AssertionError(f"request not in cassette (record with ANYCHAIN_RECORD=1): {key}")
-        entry = self.entries[key]
-        body = entry["body"]
-        if request.method == "POST" and isinstance(body, dict) and "jsonrpc" in body:
-            body = {**body, "id": json.loads(request.content).get("id")}
-        return httpx.Response(entry["status"], json=body)
-
-
 class RecordingTransport(httpx.BaseTransport):
     def __init__(self, entries: dict[str, Any]) -> None:
         self.entries = entries
@@ -136,7 +111,7 @@ def cassette(request: pytest.FixtureRequest) -> Iterator[httpx.BaseTransport]:
         CASSETTES.mkdir(exist_ok=True)
         path.write_text(json.dumps(dict(sorted(entries.items())), indent=1) + "\n")
     else:
-        yield ReplayTransport(entries)
+        yield ReplayTransport(entries, strict=True)
 
 
 @pytest.fixture

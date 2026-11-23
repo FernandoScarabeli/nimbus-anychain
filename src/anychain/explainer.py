@@ -131,7 +131,8 @@ class TransactionExplainer:
             created_contract=data.tx.created_contract,
             value=format_amount(data.tx.value, currency.decimals, currency.symbol),
             value_outcome=_value_outcome(data.tx),
-            fee=_fee(data.tx, currency.decimals, currency.symbol),
+            fee=self._tx_fee(data.tx, gaps),
+            fee_partial=data.tx.fee_incomplete is not None,
             gas_used=data.tx.gas_used,
             gas_limit=data.tx.gas_limit,
             gas_price_gwei=_gwei(data.tx.gas_price),
@@ -537,6 +538,35 @@ class TransactionExplainer:
             )
         return None
 
+    def _tx_fee(self, tx: Transaction, gaps: list[Gap]) -> Amount | None:
+        """The fee in the asset it was paid in; partial or unidentified parts become gaps."""
+        currency = self.ctx.config.native_currency
+        if tx.fee is None:
+            return None
+        if tx.fee_incomplete:
+            gaps.append(
+                Gap(
+                    topic="fee",
+                    detail=f"The fee shown is partial: {tx.fee_incomplete}, so the total "
+                    "charged was higher. The explorer reports the full fee.",
+                )
+            )
+        if tx.fee_token_symbol:
+            return format_amount(tx.fee, tx.fee_token_decimals, tx.fee_token_symbol)
+        if tx.fee_token_address:
+            token = self._token(tx.fee_token_address)
+            if token is not None and token.symbol and token.decimals is not None:
+                return format_amount(tx.fee, token.decimals, token.symbol)
+            gaps.append(
+                Gap(
+                    topic="fee",
+                    detail=f"The fee was paid in the token {tx.fee_token_address}, whose "
+                    "symbol and decimals could not be read; the amount is in its raw units.",
+                )
+            )
+            return format_amount(tx.fee, None, "units of an unidentified fee token")
+        return format_amount(tx.fee, currency.decimals, currency.symbol)
+
     def _token(self, address: str) -> TokenInfo | None:
         if address in self._tokens:
             return self._tokens[address]
@@ -762,14 +792,6 @@ def _value_outcome(tx: Transaction) -> ValueOutcome:
     if tx.status is TxStatus.FAILED:
         return ValueOutcome.RETURNED
     return ValueOutcome.NOT_SETTLED
-
-
-def _fee(tx: Transaction, decimals: int, symbol: str) -> Amount | None:
-    if tx.fee is None:
-        return None
-    if tx.fee_token_symbol:
-        return format_amount(tx.fee, tx.fee_token_decimals, tx.fee_token_symbol)
-    return format_amount(tx.fee, decimals, symbol)
 
 
 def _tip(tx: Transaction) -> int | None:

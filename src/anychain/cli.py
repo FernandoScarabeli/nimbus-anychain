@@ -83,6 +83,12 @@ def _parser() -> argparse.ArgumentParser:
             "--triage", action="store_true", help="answer a few questions before the explanation"
         )
         command.add_argument("--no-llm", action="store_true", help="deterministic report only")
+        command.add_argument(
+            "--replay",
+            metavar="DIR",
+            help="offline: answer explorer/RPC requests from recorded cassettes in DIR "
+            "(e.g. tests/cassettes) instead of the network",
+        )
         command.add_argument("--facts", action="store_true", help="also print the raw facts")
         command.add_argument("--trace", action="store_true", help="print every step taken")
         command.add_argument("--json", action="store_true", help="print the full report as JSON")
@@ -110,6 +116,8 @@ def _serve(host: str, port: int) -> int:
 
 
 def _analyze(args: argparse.Namespace) -> Conversation:
+    if args.replay:
+        os.environ["ANYCHAIN_REPLAY"] = args.replay
     config = load_network_config(args.network)
     llm: LLMClient | None = None if args.no_llm else llm_from_env()
     assistant = Assistant(ChainContext.build(config), llm, language=args.language)
@@ -147,10 +155,25 @@ def _render_report(report: Report, show_facts: bool) -> str:
         )
         parts.extend(text for text in extras if text)
     if report.answer:
+        if not show_facts:
+            parts.append(_facts_line(report))
         parts.append(_render_answer(report.answer, report))
     if report.llm_error:
         parts.append(f"[AI explanation unavailable] {report.llm_error}")
     return "\n\n".join(parts)
+
+
+def _facts_line(report: Report) -> str:
+    """The critical fields straight from the facts, above the model's prose."""
+    facts = report.facts
+    fields = [f"Status: {facts.status.upper()}", f"Value: {facts.value.formatted}"]
+    if facts.fee:
+        fields.append(f"Fee: {facts.fee.formatted}" + (" (partial)" if facts.fee_partial else ""))
+    if report.diagnosis:
+        fields.append(
+            f"Diagnosis: {report.diagnosis.category.value} ({report.diagnosis.confidence.value})"
+        )
+    return "Facts (from the explorer and the RPC node, not the model): " + " | ".join(fields)
 
 
 def _render_answer(answer: Answer, report: Report) -> str:
@@ -159,6 +182,8 @@ def _render_answer(answer: Answer, report: Report) -> str:
     lines += [f"  [{source.id}] {source.title}: {source.url}" for source in cited or report.sources]
     for warning in answer.check.warnings:
         lines.append(f"  ! {warning}")
+    for sentence in answer.check.uncited_sentences:
+        lines.append(f"  ~ no source: {sentence}")
     lines.append(
         f"({answer.provider}/{answer.model}, {answer.input_tokens or '?'} in / "
         f"{answer.output_tokens or '?'} out tokens, {answer.duration_ms or 0:.0f} ms)"

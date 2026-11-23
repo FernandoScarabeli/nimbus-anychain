@@ -15,7 +15,7 @@ from anychain.facts import (
     TxKind,
     format_amount,
 )
-from anychain.grounding import Grounder, Severity, SnippetKind
+from anychain.grounding import DeployedCode, Grounder, Severity, SnippetKind
 from anychain.repository import RepoCheckout, RepositoryCatalog
 
 VAULT = """\
@@ -42,6 +42,20 @@ contract Vault is IVault {
 """
 SENDER = "0x" + "a1" * 20
 VAULT_ADDRESS = "0x" + "b2" * 20
+# What the explorer verified for the executed contract: the same code, reformatted and with
+# other comments, which must still count as identical.
+DEPLOYED = DeployedCode(
+    address=VAULT_ADDRESS,
+    url=f"https://explorer.test/address/{VAULT_ADDRESS}?tab=contract",
+    compiler_version="v0.8.20+commit.a1b79de6",
+    sources={
+        "src/Vault.sol": "// SPDX-License-Identifier: MIT\n"
+        + VAULT.replace(
+            "    function withdraw(uint256 amount) external {",
+            "    /// docs\n    function withdraw(uint256 amount)   external {",
+        )
+    },
+)
 
 
 @pytest.fixture
@@ -89,10 +103,11 @@ def facts(revert: DecodedRevert | None, **extra: object) -> TransactionFacts:
 
 
 def test_quotes_the_implementation_not_the_interface(catalog: RepositoryCatalog) -> None:
-    grounding = Grounder(catalog).ground(facts(None), ["Vault"])
+    grounding = Grounder(catalog).ground(facts(None), ["Vault"], DEPLOYED)
     (function,) = grounding.snippets
-    assert function.kind is SnippetKind.FUNCTION
-    assert function.contract == "Vault" and function.matched_by == "contract name and selector"
+    assert function.kind is SnippetKind.FUNCTION and not function.candidate
+    assert function.contract == "Vault"
+    assert function.matched_by.startswith("contract name and selector; identical to the verified")
     assert (function.start_line, function.end_line) == (12, 19)
     assert "revert Locked" in function.code
     assert function.url.endswith("contracts/Vault.sol#L12-L19")
@@ -129,7 +144,7 @@ def test_security_notes_link_to_lines(catalog: RepositoryCatalog) -> None:
 def test_selector_only_match_is_labeled(catalog: RepositoryCatalog) -> None:
     # Unknown contract name (no verified source): a same-selector match is a lead.
     grounding = Grounder(catalog).ground(facts(None), [])
-    assert grounding.snippets[0].matched_by == "selector only"
+    assert grounding.snippets[0].matched_by.startswith("selector only")
     assert grounding.snippets[0].candidate
 
 
@@ -180,9 +195,9 @@ def test_revert_site_is_confirmed_only_inside_a_confirmed_function(
     revert = DecodedRevert(
         kind=RevertKind.ERROR_STRING, raw="0x08c379a0", message="Vault: insufficient balance"
     )
-    confirmed = Grounder(catalog).ground(facts(revert), ["Vault"])
+    confirmed = Grounder(catalog).ground(facts(revert), ["Vault"], DEPLOYED)
     site = next(s for s in confirmed.snippets if s.kind is SnippetKind.REVERT_SITE)
-    assert not site.candidate
+    assert not site.candidate and site.origin == "repository"
 
     # Selector-only function match: the same require may live in code that never ran.
     unconfirmed = Grounder(catalog).ground(facts(revert), [])
@@ -197,7 +212,7 @@ def test_revert_message_found_by_text_search_is_a_candidate(catalog: RepositoryC
     grounding = Grounder(catalog).ground(facts(revert, call=None), [])
     (site,) = grounding.snippets
     assert site.kind is SnippetKind.REVERT_SITE and site.candidate
-    assert "searched across all configured repositories" in site.matched_by
+    assert "searched across all available source code" in site.matched_by
 
 
 CHILD = """\
@@ -228,8 +243,90 @@ def test_function_inherited_by_the_named_contract_is_confirmed(tmp_path: Path) -
         kind=RevertKind.ERROR_STRING, raw="0x08c379a0", message="Vault: insufficient balance"
     )
     # The explorer names the deployed child; withdraw is defined in its parent Vault.
-    grounding = Grounder(catalog).ground(facts(revert), ["Ethereum_Vault"])
+    deployed = DeployedCode(
+        address=VAULT_ADDRESS,
+        url="https://explorer.test",
+        sources={"Vault.sol": VAULT, "Ethereum_Vault.sol": CHILD},
+    )
+    grounding = Grounder(catalog).ground(facts(revert), ["Ethereum_Vault"], deployed)
     function, site = grounding.snippets
     assert function.contract == "Vault" and not function.candidate
-    assert function.matched_by == "inherited by the called contract, and selector"
+    assert function.matched_by.startswith("inherited by the called contract, and selector;")
     assert not site.candidate
+
+
+def test_name_match_without_verified_source_is_only_a_candidate(
+    catalog: RepositoryCatalog,
+) -> None:
+    revert = DecodedRevert(
+        kind=RevertKind.ERROR_STRING, raw="0x08c379a0", message="Vault: insufficient balance"
+    )
+    grounding = Grounder(catalog).ground(facts(revert), ["Vault"])
+    function, site = grounding.snippets
+    assert function.candidate and site.candidate
+    assert "not compared with the deployed code" in function.matched_by
+
+
+def test_compiler_outside_the_pragma_rules_out_the_commit(catalog: RepositoryCatalog) -> None:
+    # Review 3: a fork deployed with 0.6.12 is not the repository commit that requires ^0.8.0.
+    deployed = DeployedCode(address=VAULT_ADDRESS, url="x", compiler_version="v0.6.12+commit.1")
+    (function,) = Grounder(catalog).ground(facts(None), ["Vault"], deployed).snippets
+    assert function.candidate
+    assert "compiled with v0.6.12+commit.1" in function.matched_by
+    assert "requires solidity ^0.8.0" in function.matched_by
+
+
+def test_deployed_code_that_differs_is_quoted_from_the_verified_source(
+    catalog: RepositoryCatalog,
+) -> None:
+    changed = VAULT.replace('"Vault: insufficient balance"', '"Vault: low balance"')
+    deployed = DeployedCode(
+        address=VAULT_ADDRESS, url="https://explorer.test/c", sources={"Vault.sol": changed}
+    )
+    revert = DecodedRevert(
+        kind=RevertKind.ERROR_STRING, raw="0x08c379a0", message="Vault: low balance"
+    )
+    snippets = Grounder(catalog).ground(facts(revert), ["Vault"], deployed).snippets
+    ran, repo, site = snippets
+    assert ran.origin == "verified_source" and not ran.candidate
+    assert ran.url == "https://explorer.test/c" and ran.repository == VAULT_ADDRESS
+    assert repo.origin == "repository" and repo.candidate
+    assert "differs from the verified source" in repo.matched_by
+    # The failing check is located in the code that actually ran.
+    assert site.origin == "verified_source" and not site.candidate
+    assert "Vault: low balance" in site.code
+
+
+def test_identical_function_from_another_build_is_quoted_with_the_caveat(
+    catalog: RepositoryCatalog,
+) -> None:
+    # A fork that deployed the same function text with another compiler (SushiSwap's router
+    # vs. Uniswap's commit): the lines are what ran, the commit as a whole is not.
+    deployed = DeployedCode(
+        address=VAULT_ADDRESS,
+        url="x",
+        compiler_version="v0.6.12+commit.27d51765",
+        sources={"Vault.sol": VAULT.replace("^0.8.0", "0.6.12")},
+    )
+    (function,) = Grounder(catalog).ground(facts(None), ["Vault"], deployed).snippets
+    assert not function.candidate and function.origin == "repository"
+    assert "identical to the verified source" in function.matched_by
+    assert "rest of the commit may differ" in function.matched_by
+
+
+def test_unique_revert_in_the_deployed_source_is_confirmed() -> None:
+    # The failing check sits in an internal function the called one reached: the only place
+    # the executed contract raises the error is the line that failed.
+    code = VAULT.replace(
+        "        if (block.timestamp < unlockAt) revert Locked(unlockAt);\n", "        _check();\n"
+    ).replace(
+        "    function withdraw(uint256 amount) external {",
+        "    function _check() internal view {\n"
+        "        if (block.timestamp < unlockAt) revert Locked(unlockAt);\n    }\n\n"
+        "    function withdraw(uint256 amount) external {",
+    )
+    deployed = DeployedCode(address=VAULT_ADDRESS, url="u", sources={"Vault.sol": code})
+    revert = DecodedRevert(kind=RevertKind.CUSTOM_ERROR, raw="0x", name="Locked")
+    snippets = Grounder(RepositoryCatalog([])).ground(facts(revert), ["Vault"], deployed).snippets
+    site = next(s for s in snippets if s.kind is SnippetKind.REVERT_SITE)
+    assert not site.candidate and "the only place" in site.matched_by

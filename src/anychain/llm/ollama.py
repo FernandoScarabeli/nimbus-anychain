@@ -6,7 +6,7 @@ import re
 import time
 
 from anychain.errors import UpstreamError
-from anychain.http import HttpClient
+from anychain.http import HttpClient, public_url
 from anychain.llm.base import Completion, LLMError, Message
 
 # Reasoning models such as qwen3 may emit their chain of thought inline.
@@ -43,7 +43,7 @@ class OllamaClient:
             data = self._http.post_json("llm", self._url, payload)
         except UpstreamError as exc:
             raise LLMError(
-                f"Ollama is not reachable at {self._url} ({exc}). Start it with "
+                f"Ollama is not reachable at {public_url(self._url)} ({exc}). Start it with "
                 "'sudo systemctl start ollama' and pull the model with "
                 f"'ollama pull {self.model}'."
             ) from exc

@@ -132,6 +132,15 @@ _FACT_WORD = re.compile(
     re.I,
 )
 _FENCED = re.compile(r"```.*?(```|$)", re.S)  # quoted code: not a statement of fact
+_ADVICE_HEADING = re.compile(
+    r"what to do|next steps?|gas\b|security review|o que fazer|próximos passos|revisão", re.I
+)
+_IMPERATIVE = re.compile(
+    r"(check|request|simulate|use|wait|consider|contact|retry|resubmit|increase|lower|raise|"
+    r"approve|review|verify|make sure|ensure|avoid|try|do not|don't|verifique|confira|use|"
+    r"aguarde|considere|tente|aumente|reduza|aprove|evite|não)\b",
+    re.I,
+)
 _HEADING = re.compile(r"^\s*(\*\*[^*]+\*\*|#+ .*)\s*$")
 # Claims about *who* lacked funds, checked when the facts cannot tell (see unsupported_claims).
 _ACCOUNT_CATEGORIES = {"insufficient_balance", "insufficient_allowance", "token_transfer_failed"}
@@ -398,11 +407,16 @@ def uncited_sentences(text: str) -> list[str]:
 
     A sentence counts as factual when it has a number, an address/hash or a word such as
     failed, paid or fee; hedged sentences (what is not known), questions and headings do not
-    need a citation. A citation right after the sentence's full stop still counts.
+    need a citation, and neither does advice (an imperative sentence, or anything under a
+    "What to do next" heading). A citation right after the sentence's full stop still counts.
     """
     sentences = []
+    advice = False
     for line in _FENCED.sub("", text).splitlines():
         if _HEADING.match(line):
+            advice = bool(_ADVICE_HEADING.search(line))
+            continue
+        if advice:
             continue
         for match in _SENTENCE.finditer(line):
             sentence = match.group(0).strip()
@@ -416,6 +430,7 @@ def uncited_sentences(text: str) -> list[str]:
                 or _HEDGE.search(bare)
                 or not (_FACT_WORD.search(bare) or re.search(r"\d|0x[0-9a-f]", bare, re.I))
                 or len(bare.split()) < 4
+                or _IMPERATIVE.match(_BULLET.sub("", bare))
             ):
                 continue
             sentences.append(_BULLET.sub("", sentence))

@@ -320,3 +320,15 @@ def test_new_gaps_titles_and_warnings_are_translated() -> None:
     assert out[3] == "A resposta cita números que não estão nos fatos: 42,000."
     assert out[4].startswith("2 frase(s) afirmam fatos sem citar fonte")
     assert out[5] == "1258 unidades de um token de taxa não identificado"
+
+
+def test_advice_does_not_need_a_citation() -> None:
+    text = (
+        "**Summary**\nIt failed [S1].\n\n**What to do next**\n"
+        "- Request a fresh quote and resubmit with enough gas.\n"
+        "Simulating first saves the fee."
+    )
+    assert check_answer(text, CONTEXT, []).uncited_sentences == []
+    assert (
+        check_answer("Check the fee before you send it again.", CONTEXT, []).uncited_sentences == []
+    )

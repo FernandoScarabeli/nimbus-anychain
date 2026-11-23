@@ -246,23 +246,26 @@ $ uv run anychain chat 0xb89f251566ba6216f219d301ad9d88d329c6f98cbedfbc8c2851aa9
 ```
 
 > **Why it failed**
-> The error `RelayFilled()` indicates that the relay action had already been completed [S1].
-> It is not known from these facts who completed the action [S1].
+> The error `RelayFilled()` indicates that the relay had already been completed [S1]. This can
+> happen if the same action was executed earlier by the same sender or by a different account
+> [S1]. The transaction was rejected by the blockchain to prevent duplicate actions [S1].
 >
 > **What to do next**
-> - Check the status of the action (such as an order or relay) before resubmitting, as
->   resubmitting the same transaction will fail again [S1].
-> - Only the gas fee was spent, so no funds were lost in this transaction [S1].
+> - Check the status of the action (such as an order or relay) before resubmitting the
+>   transaction [S1]. Resubmitting the same transaction will fail again for the same reason
+>   [S1].
+> - Only the gas fee was spent in this transaction, so no funds were lost [S1].
 >
 > **What is not known**
-> - The exact reason why the action was already completed (whether by another account or a
->   previous transaction from the sender) is not specified in the transaction details [S1].
+> - The exact reason why the relay was already filled (whether it was done by the same sender
+>   or a different account) is not specified in the transaction data [S1].
 
 **Is it safe to send it again?**
 
 > No, it is not safe to send the same transaction again [S1]. The error `RelayFilled()` means
-> the action had already been completed, and resubmitting the same transaction will fail
-> again, costing gas without any benefit [S1].
+> the action had already been completed, and resubmitting it will fail again for the same
+> reason [S1]. Sending it again would only result in paying more gas fees without any benefit
+> [S1].
 
 O revert só diz que o relay já foi preenchido, não por quem, então a resposta não culpa
 ninguém. O primeiro rascunho falhou nas checagens e foi reescrito (o passo `llm_retry` no

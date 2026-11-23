@@ -225,33 +225,34 @@ Three real conversations with `qwen3:14b` on a laptop GPU, run from the CLI. The
 cut for length; the full transcripts, with sources and traces, are in
 [docs/examples](docs/examples).
 
-### 1. A bridge fill that someone else completed first (support mode)
+### 1. A bridge fill that was already completed (support mode)
 
 ```
-$ uv run anychain chat 0xb89f251566ba6216f219d301ad9d88d329c6f98cbedfbc8c2851aa96e558f858 --mode support
+$ uv run anychain chat 0xb89f251566ba6216f219d301ad9d88d329c6f98cbedfbc8c2851aa96e558f858 --network config/ethereum.yaml --mode support
 ```
 
 > **Why it failed**
-> The transaction failed because the relay had already been filled by another party. The
-> code in the `SpokePool` contract checks if a relay has already been filled, and if so, it
-> reverts the transaction with the `RelayFilled()` error [S6].
+> The error `RelayFilled()` indicates that the relay action had already been completed [S1].
+> It is not known from these facts who completed the action [S1].
 >
 > **What to do next**
-> - Check the status of the action (such as the relay or claim) before retrying.
->   Resubmitting the same transaction will fail again in the same way.
-> - If you're using a wallet, consider simulating the transaction with `eth_call` or
->   `eth_estimateGas` before sending it. This can help you avoid spending gas on a transaction
->   that will fail [S1].
+> - Check the status of the action (such as an order or relay) before resubmitting, as
+>   resubmitting the same transaction will fail again [S1].
+> - Only the gas fee was spent, so no funds were lost in this transaction [S1].
+>
+> **What is not known**
+> - The exact reason why the action was already completed (whether by another account or a
+>   previous transaction from the sender) is not specified in the transaction details [S1].
 
 **Is it safe to send it again?**
 
-> No, it is not safe to send the same transaction again. The error `RelayFilled()` indicates
-> that the action (the relay) had already been completed by someone else before this
-> transaction was processed. If you send the same transaction again, it will likely fail once
-> more with the same error, and you will lose more gas fees without any benefit [S1][S6].
+> No, it is not safe to send the same transaction again [S1]. The error `RelayFilled()` means
+> the action had already been completed, and resubmitting the same transaction will fail
+> again, costing gas without any benefit [S1].
 
-`[S6]` links to [`SpokePool.sol#L1739`](https://github.com/across-protocol/contracts/blob/08df779bcedc4a7b867494cb3e6e50ba5c57995c/contracts/spoke-pools/SpokePool.sol#L1739),
-the line that reverted, found by matching the custom error behind the proxy.
+The revert only says the relay was already filled, not by whom, so the answer does not
+blame anyone. The first draft failed the answer checks and was rewritten (the `llm_retry`
+step in the trace).
 
 ### 2. A swap that hit its slippage limit (developer mode)
 

@@ -24,6 +24,7 @@ from anychain.llm.base import LLMClient, LLMError, Message
 from anychain.observability import TraceEvent, capture_trace
 from anychain.prompt import (
     AMOUNT_REMINDER,
+    ATTRIBUTION_REMINDER,
     CITATION_REMINDER,
     FIRST_QUESTION,
     STATUS_REMINDER,
@@ -249,6 +250,9 @@ def _reminders(check: AnswerCheck) -> list[tuple[str, str]]:
         reminders.append(
             ("unsupported account claim", UNSUPPORTED_REMINDER.format(sentences=sentences))
         )
+    if check.attribution_claims:
+        sentences = "\n".join(f'- "{claim}"' for claim in check.attribution_claims)
+        reminders.append(("unproven attribution", ATTRIBUTION_REMINDER.format(sentences=sentences)))
     if check.unknown_amounts:
         amounts = ", ".join(check.unknown_amounts)
         reminders.append(("amount not in facts", AMOUNT_REMINDER.format(amounts=amounts)))
@@ -262,6 +266,7 @@ def _problems(check: AnswerCheck) -> int:
     return (
         int(not check.citations)
         + len(check.unsupported_claims)
+        + len(check.attribution_claims)
         + len(check.unknown_amounts)
         + len(check.status_claims)
     )
@@ -315,7 +320,15 @@ def build_llm_context(
             event.pop("raw_topics", None)
     context: dict[str, Any] = {
         "transaction": _drop_empty(transaction),
-        "diagnosis": diagnosis.model_dump(mode="json", exclude_none=True) if diagnosis else None,
+        "diagnosis": diagnosis.model_dump(
+            mode="json",
+            exclude_none=True,
+            # The structured copies of each check are for the interface; the model reads the
+            # description and result sentences.
+            exclude={"state_checks": {"__all__": _STRUCTURED_CHECK_FIELDS}},
+        )
+        if diagnosis
+        else None,
         "sources": [
             {"id": source.id, "title": source.title, "url": source.url}
             | ({"candidate": True} if source.candidate else {})
@@ -362,6 +375,19 @@ def build_llm_context(
         ]
     cleaned: dict[str, Any] = _drop_empty(context)
     return cleaned
+
+
+_STRUCTURED_CHECK_FIELDS = {
+    "kind",
+    "account",
+    "account_role",
+    "spender",
+    "spender_role",
+    "asset",
+    "value",
+    "needed",
+    "enough",
+}
 
 
 def _drop_empty(value: Any) -> Any:

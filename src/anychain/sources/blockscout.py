@@ -142,6 +142,9 @@ class BlockscoutClient:
                 to=_lower_opt(_hash(item.get("to"))),
                 to_label=(item.get("to") or {}).get("name"),
                 fee=_int((item.get("fee") or {}).get("value")),
+                fee_token_symbol=_gas_token(item).get("symbol"),
+                fee_token_decimals=_int(_gas_token(item).get("decimals")),
+                fee_token_unknown=_fee_token_unknown(item),
                 input=_lower_opt(item.get("raw_input")),
             )
             for item in page.get("items") or []
@@ -162,8 +165,7 @@ class BlockscoutClient:
 
 def _parse_transaction(data: dict[str, Any]) -> ExplorerTransaction:
     fee = (data.get("fee") or {}).get("value")
-    # Chains with fee abstraction report the token the fee was paid in (Celo: celo.gas_token).
-    gas_token = (data.get("celo") or {}).get("gas_token") or data.get("gas_token") or {}
+    gas_token = _gas_token(data)
     tx = Transaction(
         hash=_lower(data["hash"]),
         status=_status(data.get("status")),
@@ -194,6 +196,26 @@ def _parse_transaction(data: dict[str, Any]) -> ExplorerTransaction:
         result=data.get("result"),
         method=data.get("method"),
     )
+
+
+def _gas_token(data: dict[str, Any]) -> dict[str, Any]:
+    """Token the fee was paid in, on chains with fee abstraction (Celo: celo.gas_token)."""
+    token = (data.get("celo") or {}).get("gas_token") or data.get("gas_token") or {}
+    return token if isinstance(token, dict) else {}
+
+
+# Celo fee-currency transaction types (CIP-64 and the older CIP-42): the fee is in a token.
+_FEE_CURRENCY_TX_TYPES = {123, 124}
+
+
+def _fee_token_unknown(data: dict[str, Any]) -> bool:
+    """A fee-currency transaction whose token the response does not name."""
+    tx_type = data.get("type")
+    try:
+        tx_type = int(tx_type, 0) if isinstance(tx_type, str) else tx_type
+    except ValueError:
+        return False
+    return tx_type in _FEE_CURRENCY_TX_TYPES and not _gas_token(data).get("symbol")
 
 
 def _address_info(data: dict[str, Any]) -> AddressInfo:

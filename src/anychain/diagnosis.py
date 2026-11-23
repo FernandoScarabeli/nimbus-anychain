@@ -20,7 +20,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from anychain.abi.decoder import RevertKind
 from anychain.errors import UpstreamError
-from anychain.facts import TransactionFacts, format_amount
+from anychain.facts import Gap, TransactionFacts, format_amount
 from anychain.models import TokenInfo
 from anychain.render import address
 from anychain.sources.blockscout import BlockscoutClient
@@ -43,6 +43,7 @@ class Category(StrEnum):
     INVALID_SIGNATURE = "invalid_signature"
     DEADLINE = "deadline_expired"
     PAUSED = "paused"
+    NOT_PAUSED = "not_paused"
     ALREADY_PROCESSED = "already_processed"
     WRONG_VALUE = "wrong_native_value"
     INVALID_INPUT = "invalid_input"
@@ -73,6 +74,16 @@ class StateCheck(_Model):
     result: str
     note: str
     endpoint: str
+    # Structured parts, so an interface can phrase the check in its own language.
+    kind: str = ""  # "balance" or "allowance"
+    account: str = ""  # whose balance, or who granted the allowance
+    account_role: str = ""
+    spender: str | None = None
+    spender_role: str | None = None
+    asset: str = ""  # token symbol, or its address when it has none
+    value: str = ""  # formatted amount read
+    needed: str | None = None  # formatted amount the call needed
+    enough: bool | None = None
 
 
 class Diagnosis(_Model):
@@ -83,6 +94,7 @@ class Diagnosis(_Model):
     likely_causes: list[str]
     next_steps: list[str]
     state_checks: list[StateCheck] = Field(default_factory=list)
+    gaps: list[Gap] = Field(default_factory=list)  # relevant reads that failed
     sources: list[str] = Field(default_factory=list)
 
 
@@ -119,6 +131,9 @@ _PATTERNS: tuple[tuple[Category, re.Pattern[str]], ...] = tuple(
             r"access.?denied|onlyowner|notowner",
         ),
         (Category.DEADLINE, r"expired|deadline|too.?late|timeout"),
+        # Polarity matters: "Pausable: not paused" / ExpectedPause mean the call needs the
+        # contract to BE paused, the opposite of "paused" / EnforcedPause.
+        (Category.NOT_PAUSED, r"not.?paused|expected.?pause|must.?be.?paused|only.?when.?paused"),
         (Category.PAUSED, r"paused|pausable|enforced.?pause"),
         (
             Category.ALREADY_PROCESSED,
@@ -260,11 +275,24 @@ _PLAYBOOKS: dict[Category, _Playbook] = {
             "Do not retry until the contract is unpaused (read paused() with eth_call).",
         ),
     ),
+    Category.NOT_PAUSED: _Playbook(
+        "The function only works while the contract is paused, and the contract was not paused.",
+        (
+            "The call is an emergency or maintenance action reserved for the paused state "
+            "(for example unpause, a recovery or an emergency withdrawal).",
+            "The contract was unpaused before this transaction was included.",
+        ),
+        (
+            "Read paused() with eth_call to see the current state.",
+            "Use the regular (non-emergency) function while the contract is active, or ask the "
+            "operators whether a pause is planned.",
+        ),
+    ),
     Category.ALREADY_PROCESSED: _Playbook(
         "The action had already been completed, so this transaction was rejected.",
         (
-            "Another party (or another transaction from the same sender) executed the same "
-            "action first; the sender lost the race.",
+            "The same action was executed first, by another account or by an earlier "
+            "transaction of the sender; the revert does not say which.",
             "The transaction was a duplicate submission.",
         ),
         (
@@ -343,6 +371,48 @@ _PLAYBOOKS: dict[Category, _Playbook] = {
     ),
 }
 
+# Exact reasons from widely deployed libraries, whose meaning is documented: these get high
+# confidence. Anything else matched by keywords keeps the raw reason and medium confidence,
+# because a keyword can carry the opposite meaning ("not paused") or a contract-specific one.
+KNOWN_REASONS: dict[str, Category] = {
+    # OpenZeppelin 4.x reason strings
+    "pausable: paused": Category.PAUSED,
+    "pausable: not paused": Category.NOT_PAUSED,
+    "ownable: caller is not the owner": Category.PERMISSION,
+    "erc20: transfer amount exceeds balance": Category.INSUFFICIENT_BALANCE,
+    "erc20: burn amount exceeds balance": Category.INSUFFICIENT_BALANCE,
+    "erc20: insufficient allowance": Category.INSUFFICIENT_ALLOWANCE,
+    "erc20: transfer amount exceeds allowance": Category.INSUFFICIENT_ALLOWANCE,
+    "safeerc20: low-level call failed": Category.TOKEN_TRANSFER_FAILED,
+    "safeerc20: erc20 operation did not succeed": Category.TOKEN_TRANSFER_FAILED,
+    "erc721: caller is not token owner or approved": Category.PERMISSION,
+    # OpenZeppelin 5.x custom errors
+    "enforcedpause": Category.PAUSED,
+    "expectedpause": Category.NOT_PAUSED,
+    "ownableunauthorizedaccount": Category.PERMISSION,
+    "accesscontrolunauthorizedaccount": Category.PERMISSION,
+    "erc20insufficientbalance": Category.INSUFFICIENT_BALANCE,
+    "erc20insufficientallowance": Category.INSUFFICIENT_ALLOWANCE,
+    "safeerc20failedoperation": Category.TOKEN_TRANSFER_FAILED,
+    "ecdsainvalidsignature": Category.INVALID_SIGNATURE,
+    # Uniswap v2/v3 periphery
+    "uniswapv2router: insufficient_output_amount": Category.SLIPPAGE,
+    "uniswapv2router: excessive_input_amount": Category.SLIPPAGE,
+    "uniswapv2router: expired": Category.DEADLINE,
+    "uniswapv2library: insufficient_liquidity": Category.INSUFFICIENT_LIQUIDITY,
+    "transferhelper: transfer_from_failed": Category.TOKEN_TRANSFER_FAILED,
+    "stf": Category.TOKEN_TRANSFER_FAILED,
+    "too little received": Category.SLIPPAGE,
+    "too much requested": Category.SLIPPAGE,
+    "transaction too old": Category.DEADLINE,
+    # Across
+    "relayfilled": Category.ALREADY_PROCESSED,
+}
+_INFERRED = (
+    "The category was inferred from words in the reason, not from a known error, so it is "
+    "a reading of the text rather than a confirmed meaning."
+)
+
 # Categories where the token balance/allowance of the sender is worth reading on-chain.
 _TOKEN_STATE_CATEGORIES = {
     Category.INSUFFICIENT_BALANCE,
@@ -384,9 +454,12 @@ def diagnose(
     elif revert.kind is RevertKind.ERROR_STRING:
         message = revert.message or ""
         evidence.append(f'Revert reason string: "{message}".')
-        matched = classify_text(message)
+        known = KNOWN_REASONS.get(message.strip().lower())
+        matched = known or classify_text(message)
         category = matched or Category.UNRECOGNIZED_REASON
-        confidence = Confidence.HIGH if matched else Confidence.MEDIUM
+        confidence = Confidence.HIGH if known else Confidence.MEDIUM
+        if matched and not known:
+            evidence.append(_INFERRED)
     elif revert.kind is RevertKind.PANIC:
         evidence.append(f"Solidity panic 0x{revert.panic_code or 0:02x}: {revert.message}.")
         category = Category.ARITHMETIC if revert.panic_code in (0x11, 0x12) else Category.ASSERTION
@@ -395,9 +468,12 @@ def diagnose(
         confidence = Confidence.HIGH
     elif revert.kind is RevertKind.CUSTOM_ERROR:
         evidence.append(f"Custom error {revert.signature}.")
-        matched = classify_text(revert.name or "")
+        known = KNOWN_REASONS.get((revert.name or "").lower())
+        matched = known or classify_text(revert.name or "")
         category = matched or Category.UNRECOGNIZED_REASON
-        confidence = Confidence.MEDIUM if matched else Confidence.LOW
+        confidence = Confidence.HIGH if known else Confidence.MEDIUM if matched else Confidence.LOW
+        if matched and not known:
+            evidence.append(_INFERRED)
     else:
         evidence.append(f"Custom error with unknown selector {revert.selector}.")
         category, confidence = Category.UNKNOWN_CUSTOM_ERROR, Confidence.LOW
@@ -425,9 +501,10 @@ def diagnose(
             "The executed contract has no available ABI, so which account or parameter "
             "triggered the check cannot be confirmed from the data."
         )
-    checks = []
+    checks: list[StateCheck] = []
+    gaps: list[Gap] = []
     if category in _TOKEN_STATE_CATEGORIES and rpc is not None:
-        checks = _token_state_checks(facts, rpc, explorer)
+        checks, gaps = _token_state_checks(facts, rpc, explorer)
 
     return Diagnosis(
         category=category,
@@ -437,6 +514,7 @@ def diagnose(
         likely_causes=causes,
         next_steps=list(playbook.steps),
         state_checks=checks,
+        gaps=gaps,
         sources=failure.sources,
     )
 
@@ -455,23 +533,30 @@ class _TokenMove:
 
 def _token_state_checks(
     facts: TransactionFacts, rpc: RpcClient, explorer: BlockscoutClient | None
-) -> list[StateCheck]:
-    """Current balance of the holder and allowance holder -> spender for the token moved."""
+) -> tuple[list[StateCheck], list[Gap]]:
+    """Current balance of the holder and allowance holder -> spender for the token moved.
+
+    A read that fails is not dropped silently: it becomes a gap that says what was not
+    checked, so "not needed" and "could not be read" stay distinguishable.
+    """
     move = _token_move(facts)
     if move is None:
-        return []
+        return [], []
     token = move.token
     info = _token_info(token, explorer)
     symbol = info.symbol if info else None
     decimals = info.decimals if info else None
     checks: list[StateCheck] = []
+    gaps: list[Gap] = []
+    asset = symbol or token
     note = (
         "Current state (latest block), not the state when the transaction ran; it shows "
         "whether retrying now would pass this check."
     )
     reads = [
         (
-            f"Balance of the {move.holder_role} {address(move.holder)} in {symbol or token}",
+            "balance",
+            f"Balance of the {move.holder_role} {address(move.holder)} in {asset}",
             BALANCE_OF,
             ["address"],
             [move.holder],
@@ -480,6 +565,7 @@ def _token_state_checks(
     if move.spender is not None:
         reads.append(
             (
+                "allowance",
                 f"Allowance from the {move.holder_role} {address(move.holder)} to the "
                 f"{move.spender_role} {address(move.spender)}",
                 ALLOWANCE,
@@ -487,18 +573,28 @@ def _token_state_checks(
                 [move.holder, move.spender],
             )
         )
-    for description, selector, types, args in reads:
+    needed = (
+        format_amount(move.amount, decimals, symbol).formatted if move.amount is not None else None
+    )
+    for kind, description, selector, types, args in reads:
         data = selector + encode(types, args).hex()
         try:
             raw = int(rpc.call(token, data), 16)
         except (UpstreamError, ValueError) as exc:
             log.info("state check failed: %s", exc)
+            gaps.append(
+                Gap(
+                    topic="state check",
+                    detail=f"{description} could not be read with eth_call ({exc}), so it is "
+                    "not known whether retrying now would pass this check.",
+                )
+            )
             continue
-        result = format_amount(raw, decimals, symbol).formatted
-        if move.amount is not None:
-            needed = format_amount(move.amount, decimals, symbol).formatted
-            verdict = "enough" if raw >= move.amount else "NOT enough"
-            result += f" ({verdict} for the {needed} in the call)"
+        value = format_amount(raw, decimals, symbol).formatted
+        enough = raw >= move.amount if move.amount is not None else None
+        result = value
+        if needed is not None:
+            result += f" ({'enough' if enough else 'NOT enough'} for the {needed} in the call)"
         checks.append(
             StateCheck(
                 description=description,
@@ -507,9 +603,18 @@ def _token_state_checks(
                 result=result,
                 note=note,
                 endpoint=rpc.url,
+                kind=kind,
+                account=move.holder,
+                account_role=move.holder_role,
+                spender=move.spender if kind == "allowance" else None,
+                spender_role=move.spender_role if kind == "allowance" else None,
+                asset=asset,
+                value=value,
+                needed=needed,
+                enough=enough,
             )
         )
-    return checks
+    return checks, gaps
 
 
 def _token_move(facts: TransactionFacts) -> _TokenMove | None:

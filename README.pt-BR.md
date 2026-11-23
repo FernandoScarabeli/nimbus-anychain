@@ -11,12 +11,15 @@ Esta é a minha solução para o desafio 1.4 do programa CloudWalk Nimbus.
 
 ## Visão geral
 
-- **Explica transações:** chamadas, transferências de valor e de tokens, eventos emitidos,
-  taxas.
+- **Explica transações:** chamadas, transferências de valor e de tokens (nativas, ERC-20,
+  ERC-721, ERC-1155 simples e em lote, valor enviado a um contrato criado), eventos emitidos e
+  taxas no ativo em que foram pagas.
 - **Diagnostica falhas:** decodifica mensagens de revert, custom errors e panic codes,
   classifica a falha (slippage, allowance, permissão, ação já processada, falta de gas, ...),
   lista causas prováveis e próximos passos, e lê saldos ou allowances atuais com `eth_call`
-  quando eles importam.
+  quando eles importam. Motivos conhecidos de bibliotecas muito usadas (OpenZeppelin,
+  Uniswap, Across) recebem confiança alta; uma categoria inferida por palavras-chave mantém o
+  motivo bruto, confiança média e respeita a negação (`Pausable: not paused` não é "pausado").
 - **Fundamenta as respostas no código do contrato:** encontra a função chamada e a
   verificação que mais provavelmente reverteu nos repositórios GitHub configurados, fixados
   num commit, e adiciona notas de segurança baseadas em padrões. Uma linha de revert só é
@@ -175,7 +178,9 @@ http:
 ```
 
 O arquivo é validado ao carregar. Chaves desconhecidas, URLs inválidas e variáveis ausentes
-são reportadas de uma vez. Segredos, como uma URL de RPC privada com chave de API, ficam no
+são reportadas de uma vez. A URL do explorer precisa ser pública (sem usuário:senha nem query
+string): ela aparece na página e nos links de citação, e o Blockscout não precisa de chave.
+Segredos, como uma URL de RPC privada com chave de API, ficam no
 `.env`, e a URL completa nunca sai do cliente RPC: fontes, erros, logs, traces e o contexto do
 LLM mostram só o esquema e o host (`https://eth-mainnet.g.alchemy.com`, nunca `/v2/<chave>`).
 Antes da primeira requisição, o `eth_chainId` do nó RPC é comparado com o `chain_id`; um nó de
@@ -343,6 +348,8 @@ que culpa uma conta específica sem ressalva dispara uma reescrita automática, 
 - **A paginação tem limite.** Logs e chamadas internas são lidos do explorer em até 10
   páginas. Se houver mais, os logs são relidos do recibo via RPC, e o que continuar incompleto
   aparece como lacuna.
+- **Valores uint256 na API são strings.** IDs de token, valores brutos e argumentos grandes
+  são serializados como texto decimal para o navegador não arredondá-los.
 - **As checagens da resposta são estreitas.** A checagem de valores cobre só números seguidos
   de um símbolo de token presente nos fatos; a de status pega afirmações explícitas de sucesso
   em inglês e português. O painel de fatos é a referência.

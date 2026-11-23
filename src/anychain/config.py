@@ -44,7 +44,20 @@ class NativeCurrency(_Strict):
 
 
 class ExplorerConfig(_Strict):
+    # Public by design: it is shown in the page, used for citation links and logged with every
+    # request. Blockscout's API needs no key, so credentials in this URL are rejected.
     url: HttpUrl
+
+    @field_validator("url")
+    @classmethod
+    def _no_credentials(cls, value: HttpUrl) -> HttpUrl:
+        if value.username or value.password or value.query or value.fragment:
+            raise ValueError(
+                "must be the explorer's public URL, without user:password, query string or "
+                "fragment (it is shown in the page and in citation links; Blockscout needs "
+                "no API key)"
+            )
+        return value
 
     @property
     def base(self) -> str:

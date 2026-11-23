@@ -11,11 +11,15 @@ This is my solution to challenge 1.4 of the CloudWalk Nimbus program.
 
 ## Overview
 
-- **Explains transactions:** calls, value and token transfers, emitted events, fees.
+- **Explains transactions:** calls, value and token transfers (native, ERC-20, ERC-721,
+  ERC-1155 single and batch, value sent to a new contract), emitted events, fees in the asset
+  they were paid in.
 - **Diagnoses failures:** decodes revert strings, custom errors and panic codes, classifies
   the failure (slippage, allowance, permission, already processed, out of gas, ...), lists
   likely causes and next steps, and reads current balances or allowances with `eth_call`
-  when they matter.
+  when they matter. Known reasons from widely used libraries (OpenZeppelin, Uniswap, Across)
+  get high confidence; a category inferred from keywords keeps the raw reason, medium
+  confidence, and respects negation (`Pausable: not paused` is not "paused").
 - **Grounds answers in contract code:** finds the called function and the check that most
   likely reverted in the configured GitHub repositories, pinned to a commit, and adds
   pattern-based security notes. A revert line is presented as the failing check only when it
@@ -169,7 +173,9 @@ http:
 ```
 
 The file is validated on load. Unknown keys, bad URLs and missing variables are reported
-together. Secrets such as a private RPC URL with an API key stay in `.env`, and the full URL
+together. The explorer URL must be public (no user:password or query string): it appears in
+the page and in citation links, and Blockscout needs no API key. Secrets such as a private RPC
+URL with an API key stay in `.env`, and the full URL
 never leaves the RPC client: sources, errors, logs, traces and the LLM context only show its
 scheme and host (`https://eth-mainnet.g.alchemy.com`, never `/v2/<key>`). Before its first
 request the RPC node's `eth_chainId` is compared with `chain_id`; a node on another chain stops
@@ -335,6 +341,8 @@ trace. The answer above is the rewrite.
 - **Pagination is capped.** Logs and internal calls are read from the explorer for up to 10
   pages. If more exist, the logs are re-read from the RPC receipt, and anything still
   incomplete is listed as a gap.
+- **Uint256 values in the API are strings.** Token ids, raw amounts and large decoded
+  arguments are serialized as decimal strings so browsers do not round them.
 - **Answer checks are narrow.** Amount checks only cover numbers followed by a token symbol
   that appears in the facts; status checks catch explicit success claims in English and
   Portuguese. The facts panel is the reference.

@@ -66,6 +66,9 @@ HISTORY_KEYS = {
     "to",
     "fee",
     "raw_input",
+    "type",
+    "celo",
+    "gas_token",
 }
 ADDRESS_KEYS = {"hash", "name"}
 

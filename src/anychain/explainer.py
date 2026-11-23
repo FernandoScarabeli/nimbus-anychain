@@ -54,6 +54,7 @@ from anychain.models import (
     ExplorerTransaction,
     InternalCall,
     Log,
+    RelatedTransaction,
     TokenInfo,
     Transaction,
     TxStatus,
@@ -85,6 +86,7 @@ class _Collected:
     internal_calls: list[InternalCall] | None
     tx_source: str
     gaps: list[Gap] = field(default_factory=list)
+    logs_source: str | None = None  # where the event logs came from, when not tx_source
 
 
 class TransactionExplainer:
@@ -101,7 +103,8 @@ class TransactionExplainer:
         gaps = list(data.gaps)
 
         call = self._call_facts(data, sources, gaps)
-        events = [self._event_facts(entry, data.tx_source, sources, gaps) for entry in data.logs]
+        logs_source = data.logs_source or data.tx_source
+        events = [self._event_facts(entry, logs_source, sources, gaps) for entry in data.logs]
         transfers = self._transfers(data, events, sources)
         failure = self._failure(data, sources, gaps) if data.tx.status is TxStatus.FAILED else None
         currency = self.ctx.config.native_currency
@@ -162,15 +165,24 @@ class TransactionExplainer:
             "Transaction page on the explorer",
             self.ctx.explorer.tx_url(tx_hash),
         )
+        logs, from_rpc = self._explorer_logs(tx_hash, gaps)
+        logs_source = (
+            sources.add(
+                SourceKind.RPC, "JSON-RPC transaction receipt (event logs)", self.ctx.rpc.url
+            )
+            if from_rpc
+            else None
+        )
         return _Collected(
             tx=found.tx,
             sender=found.sender,
             target=found.target,
             explorer_tx=found,
-            logs=self._explorer_logs(tx_hash, gaps),
+            logs=logs,
             internal_calls=self._internal_calls(tx_hash, gaps),
             tx_source=tx_source,
             gaps=gaps,
+            logs_source=logs_source,
         )
 
     def _collect_from_rpc(self, tx_hash: str, sources: SourceRegistry, reason: str) -> _Collected:
@@ -206,17 +218,19 @@ class TransactionExplainer:
             gaps=gaps,
         )
 
-    def _explorer_logs(self, tx_hash: str, gaps: list[Gap]) -> list[Log]:
+    def _explorer_logs(self, tx_hash: str, gaps: list[Gap]) -> tuple[list[Log], bool]:
+        """Event logs, and whether they came from the RPC receipt instead of the explorer."""
         try:
             logs = self.ctx.explorer.logs(tx_hash)
         except UpstreamError as exc:
             log.warning("explorer logs failed, trying RPC: %s", exc)
+            reason = str(exc)
         else:
             if not logs.truncated:
-                return logs
+                return logs, False
             # The receipt always has every log; the explorer stops after MAX_PAGES pages.
             try:
-                return self.ctx.rpc.transaction(tx_hash)[1]
+                return self.ctx.rpc.transaction(tx_hash)[1], True
             except UpstreamError as exc:
                 log.warning("RPC receipt failed after truncated explorer logs: %s", exc)
             gaps.append(
@@ -227,12 +241,20 @@ class TransactionExplainer:
                     "available, so later events and token transfers may be missing.",
                 )
             )
-            return logs
+            return logs, False
         try:
-            return self.ctx.rpc.transaction(tx_hash)[1]
+            receipt_logs = self.ctx.rpc.transaction(tx_hash)[1]
         except UpstreamError as exc:
             gaps.append(Gap(topic="events", detail=f"Event logs unavailable: {exc}"))
-            return []
+            return [], False
+        gaps.append(
+            Gap(
+                topic="events",
+                detail=f"The explorer's event logs failed ({reason}); events were read from the "
+                "RPC receipt instead and are cited to it.",
+            )
+        )
+        return receipt_logs, True
 
     def _internal_calls(self, tx_hash: str, gaps: list[Gap]) -> list[InternalCall] | None:
         try:
@@ -299,9 +321,7 @@ class TransactionExplainer:
                     same_arguments=same_arguments,
                     differing_arguments=differing,
                     seconds_apart=seconds,
-                    fee=format_amount(item.fee, currency.decimals, currency.symbol)
-                    if item.fee is not None
-                    else None,
+                    fee=_related_fee(item, currency.decimals, currency.symbol),
                     sources=[source],
                 )
             )
@@ -431,13 +451,15 @@ class TransactionExplainer:
             # attached value stays in ``value`` with ``value_outcome`` saying why it did
             # not move.
             return transfers
-        if data.tx.value and data.tx.to:
+        # A deployment that carries value sends it to the contract it creates.
+        recipient = data.tx.to or data.tx.created_contract
+        if data.tx.value and recipient:
             transfers.append(
                 Transfer(
                     standard="native",
                     token_label=currency.symbol,
                     sender=data.tx.sender,
-                    recipient=data.tx.to,
+                    recipient=recipient,
                     amount=format_amount(data.tx.value, currency.decimals, currency.symbol),
                     via="transaction value",
                     sources=[data.tx_source],
@@ -457,10 +479,28 @@ class TransactionExplainer:
                     )
                 )
         for event in events:
-            transfer = self._token_transfer(event)
-            if transfer is not None:
-                transfers.append(transfer)
+            transfers.extend(self._token_transfers(event))
         return transfers
+
+    def _token_transfers(self, event: EventFacts) -> list[Transfer]:
+        if event.signature == ("TransferBatch(address,address,address,uint256[],uint256[])"):
+            # ERC-1155 batch: one movement per (id, amount) pair.
+            _, sender, recipient, ids, amounts = list(event.arguments.values())
+            return [
+                Transfer(
+                    standard="ERC-1155",
+                    token=event.contract,
+                    sender=sender,
+                    recipient=recipient,
+                    token_id=int(token_id),
+                    amount=format_amount(int(amount), 0, None),
+                    via=f"event log #{event.log_index} (batch item {position + 1})",
+                    sources=event.sources,
+                )
+                for position, (token_id, amount) in enumerate(zip(ids, amounts, strict=False))
+            ]
+        single = self._token_transfer(event)
+        return [single] if single is not None else []
 
     def _token_transfer(self, event: EventFacts) -> Transfer | None:
         # Match by signature and position, not by parameter names: WETH9 calls them
@@ -701,6 +741,17 @@ def _kind(tx: Transaction, target: AddressInfo | None) -> TxKind:
     if tx.input in ("0x", "") and not (target and target.is_contract):
         return TxKind.NATIVE_TRANSFER
     return TxKind.CONTRACT_CALL
+
+
+def _related_fee(item: RelatedTransaction, decimals: int, symbol: str) -> Amount | None:
+    """Fee of a neighbouring transaction, in the asset it was actually paid in."""
+    if item.fee is None:
+        return None
+    if item.fee_token_symbol:
+        return format_amount(item.fee, item.fee_token_decimals, item.fee_token_symbol)
+    if item.fee_token_unknown:
+        return format_amount(item.fee, None, "an unidentified fee token")
+    return format_amount(item.fee, decimals, symbol)
 
 
 def _value_outcome(tx: Transaction) -> ValueOutcome:

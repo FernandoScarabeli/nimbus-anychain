@@ -34,7 +34,9 @@ support it, like [S1] or [S2][S3]. Use only ids from the "sources" list.
 facts. Present them as "the explorer labels this address as ...", and point out \
 contradictions instead of resolving them.
 5. The "diagnosis" (category, causes, next steps) comes from a rule engine. Explain it in \
-plain words; do not change the category. You may connect it to the decoded call arguments. \
+plain words; do not change the category. For "already_processed", the facts show the action \
+had been done before, not who did it: never say someone else did it unless the facts name \
+that transaction. You may connect it to the decoded call arguments. \
 "likely_causes" are possibilities, not facts: present them as possible causes, never as what \
 happened, unless the facts confirm one.
 6. "source_code" quotes contract code located for this transaction (function, revert line, \
@@ -96,6 +98,13 @@ STATUS_REMINDER = (
     "or pending (a reverted transaction moves no funds):\n{sentences}\nRewrite the whole answer "
     "with the same structure and citations, stating the status as the facts give it."
 )
+ATTRIBUTION_REMINDER = (
+    "These sentences say another person or account completed the action first, but the facts "
+    "only show that it had already been done, not by whom (it may have been an earlier "
+    "transaction of the same sender):\n{sentences}\nRewrite the whole answer with the same "
+    "structure and citations, saying the action had already been completed and that who "
+    "completed it is not known from these facts."
+)
 _CITATION = re.compile(r"\[(S\d+)\]")
 # Claims about *who* lacked funds, checked when the facts cannot tell (see unsupported_claims).
 _ACCOUNT_CATEGORIES = {"insufficient_balance", "insufficient_allowance", "token_transfer_failed"}
@@ -125,6 +134,15 @@ _SUCCESS_CLAIM = re.compile(
     re.I,
 )
 _FAILURE_WORD = re.compile(r"\b(fail\w*|revert\w*|falh\w*|revertid\w*|reverteu)\b", re.I)
+# "someone else filled it": attribution of an already-processed action to another party.
+_OTHER_PARTY = re.compile(
+    r"\b(someone else|somebody else|another (party|user|person|account|wallet|relayer|address)|"
+    r"a different (party|user|person|account|wallet|relayer|address)|"
+    r"other (part(y|ies)|users?|relayers?|accounts?)|a third party|"
+    r"outra (pessoa|parte|conta|carteira)|outro (usuário|relayer|endereço)|"
+    r"(um )?terceiro|alguém mais|outra pessoa)\b",
+    re.I,
+)
 _OTHER_TX = re.compile(
     r"\b(retr\w*|later|another|next|previous|earlier|approv\w*|other|"
     r"nova|outra|seguinte|posterior|anterior|tentativa|reenvi\w*|aprova\w*)\b",
@@ -139,6 +157,7 @@ class AnswerCheck(BaseModel):
     unknown_citations: list[str] = Field(default_factory=list)
     unknown_identifiers: list[str] = Field(default_factory=list)
     unsupported_claims: list[str] = Field(default_factory=list)
+    attribution_claims: list[str] = Field(default_factory=list)
     unknown_amounts: list[str] = Field(default_factory=list)
     status_claims: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
@@ -185,6 +204,7 @@ def check_answer(text: str, context: dict[str, Any], sources: list[Source]) -> A
     unsupported = unsupported_claims(text, context)
     amounts = unknown_amounts(text, context)
     contradictions = status_claims(text, context)
+    attributions = attribution_claims(text, context)
     warnings = []
     if not cited:
         warnings.append("The answer cites no sources.")
@@ -199,6 +219,11 @@ def check_answer(text: str, context: dict[str, Any], sources: list[Source]) -> A
         warnings.append(
             "The answer states which account lacked funds, but the facts do not establish it."
         )
+    if attributions:
+        warnings.append(
+            "The answer says another party completed the action first, but the facts do not "
+            "show who did."
+        )
     if amounts:
         warnings.append(
             "The answer states amounts that are not in the facts: " + ", ".join(amounts) + "."
@@ -211,6 +236,7 @@ def check_answer(text: str, context: dict[str, Any], sources: list[Source]) -> A
         unknown_citations=unknown_citations,
         unknown_identifiers=unknown_identifiers,
         unsupported_claims=unsupported,
+        attribution_claims=attributions,
         unknown_amounts=amounts,
         status_claims=contradictions,
         warnings=warnings,
@@ -248,6 +274,24 @@ def unsupported_claims(text: str, context: dict[str, Any]) -> list[str]:
             and _RESOURCE.search(bare)
             and not _HEDGE.search(bare)
         ):
+            claims.append(_BULLET.sub("", sentence))
+    return claims
+
+
+def attribution_claims(text: str, context: dict[str, Any]) -> list[str]:
+    """Sentences that name another party as having completed an already-processed action.
+
+    An "already processed" revert (RelayFilled, already claimed, ...) proves the action was
+    done before, not who did it: an earlier transaction of the same sender fits as well.
+    """
+    diagnosis = context.get("diagnosis") or {}
+    if diagnosis.get("category") != "already_processed":
+        return []
+    claims = []
+    for match in _SENTENCE.finditer(text):
+        sentence = match.group(0).strip()
+        bare = _QUOTED.sub("", sentence)
+        if _OTHER_PARTY.search(bare) and not _HEDGE.search(bare):
             claims.append(_BULLET.sub("", sentence))
     return claims
 

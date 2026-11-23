@@ -14,9 +14,19 @@ fi
 uv sync --quiet
 [ -f .env ] || cp .env.example .env
 
+# Resolve the LLM settings exactly as the CLI does (environment first, then .env), so a
+# provider chosen only in .env is honoured here too.
+llm_setting() {
+  uv run --quiet python -c 'import os, sys
+from dotenv import load_dotenv
+load_dotenv()
+print(os.environ.get(sys.argv[1]) or sys.argv[2])' "$1" "$2"
+}
+provider="$(llm_setting LLM_PROVIDER ollama | tr '[:upper:]' '[:lower:]')"
+
 llm_flag=()
-ollama_url="${LLM_BASE_URL:-http://localhost:11434}"
-if [ "${LLM_PROVIDER:-ollama}" = "ollama" ] && ! curl -sf "$ollama_url/api/tags" >/dev/null; then
+ollama_url="$(llm_setting LLM_BASE_URL http://localhost:11434)"
+if [ "$provider" = "ollama" ] && ! curl -sf "$ollama_url/api/tags" >/dev/null; then
   echo "Ollama is not reachable at $ollama_url; showing the deterministic reports only."
   echo "Start it (ollama serve) and pull the model (ollama pull qwen3:14b) for AI explanations."
   llm_flag=(--no-llm)

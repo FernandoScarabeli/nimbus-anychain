@@ -52,8 +52,11 @@ flowchart LR
    sources `S1..Sn`. Each fact lists the sources it came from.
 4. **Diagnose.** For failed transactions, `diagnose` classifies the revert payload (reason
    string, custom error name, panic code) into a category with a fixed playbook of likely
-   causes and next steps. For balance and allowance failures it reads the current state with
-   `eth_call`, labelled as current state, not state at the time of the transaction.
+   causes and next steps. Exact reasons from known libraries map to a category with high
+   confidence; keyword matches keep medium confidence and say so in the evidence, and negated
+   reasons are matched first (`not paused` before `paused`). For balance and allowance
+   failures it reads the current state with `eth_call` (holder and spender follow the ERC-20
+   roles of the call), labelled as current state; a read that fails becomes a diagnosis gap.
 5. **Ground.** `Grounder` finds the called function, the custom error definition and the
    line that most likely reverted in the pinned repositories, with permalinks to the commit.
    A snippet is marked `candidate` unless it is tied to the called contract (function matched
@@ -133,7 +136,8 @@ two phases: the deterministic report (seconds), then the explanation (up to minu
 model). `GET /api/analyses/{id}` returns the whole state after each step, including the live
 trace, so the page shows the facts while the model writes. Questions are queued per
 conversation. State is kept in memory; the page is plain HTML, CSS and JavaScript with no
-build step. The OpenAPI docs are at `/api/docs`.
+build step. The OpenAPI docs are at `/api/docs`. Integers that do not fit a JavaScript number
+(token ids, raw amounts, large decoded arguments) are sent as decimal strings.
 
 ## Observability
 

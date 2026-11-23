@@ -178,6 +178,9 @@ def render_diagnosis(diagnosis: Diagnosis) -> str:
         for check in diagnosis.state_checks:
             lines.append(f"  - {check.description}: {check.result}")
             lines.append(f"    {check.note}")
+    if diagnosis.gaps:
+        lines.append("Not checked:")
+        lines += [f"  - {gap.detail}" for gap in diagnosis.gaps]
     return "\n".join(lines)
 
 

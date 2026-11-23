@@ -86,6 +86,10 @@ class RelatedTransaction(_Model):
     to: str | None
     to_label: str | None = None
     fee: int | None = None
+    # Token the fee was paid in, on chains with fee abstraction (Celo); None = native.
+    fee_token_symbol: str | None = None
+    fee_token_decimals: int | None = None
+    fee_token_unknown: bool = False  # paid in a token the listing does not name
     input: str | None = None  # calldata, when the listing includes it
 
 

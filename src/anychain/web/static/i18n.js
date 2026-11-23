@@ -66,6 +66,12 @@ export const STRINGS = {
     revertReason: "Revert reason",
     failedCheck: "Check that failed",
     candidateCheck: "Possible failing check (text match, not confirmed)",
+    checkBalance: (who, asset) => `Balance of the ${who} in ${asset}`,
+    checkAllowance: (who, spender) => `Allowance from the ${who} to the ${spender}`,
+    checkEnough: (needed) => `enough for the ${needed} in the call`,
+    checkNotEnough: (needed) => `NOT enough for the ${needed} in the call`,
+    checkLatest: "Current state (latest block), not the state when the transaction ran; it shows whether retrying now would pass this check.",
+    roles: { sender: "sender", holder: "holder", "token holder (from)": "token holder (from)", caller: "caller", "called contract": "called contract" },
     candidate: "candidate",
     candidateHint: "found by text or selector match; not confirmed to be the code that ran",
     line: (file, n) => `${file} line ${n}`,
@@ -124,6 +130,7 @@ export const STRINGS = {
       invalid_signature: "Invalid signature",
       deadline_expired: "Deadline expired",
       paused: "Contract paused",
+      not_paused: "Contract not paused",
       already_processed: "Already processed",
       wrong_native_value: "Wrong native value",
       invalid_input: "Invalid input",
@@ -198,6 +205,12 @@ export const STRINGS = {
     revertReason: "Motivo do revert",
     failedCheck: "Verificação que falhou",
     candidateCheck: "Verificação possivelmente envolvida (correspondência textual, não confirmada)",
+    checkBalance: (who, asset) => `Saldo do ${who} em ${asset}`,
+    checkAllowance: (who, spender) => `Allowance do ${who} para o ${spender}`,
+    checkEnough: (needed) => `suficiente para os ${needed} da chamada`,
+    checkNotEnough: (needed) => `NÃO é suficiente para os ${needed} da chamada`,
+    checkLatest: "Estado atual (bloco mais recente), não o estado quando a transação rodou; mostra se tentar de novo agora passaria nessa verificação.",
+    roles: { sender: "remetente", holder: "titular", "token holder (from)": "titular dos tokens (from)", caller: "chamador", "called contract": "contrato chamado" },
     candidate: "candidato",
     candidateHint: "encontrado por correspondência de texto ou seletor; não confirmado como o código executado",
     line: (file, n) => `${file} linha ${n}`,
@@ -256,6 +269,7 @@ export const STRINGS = {
       invalid_signature: "Assinatura inválida",
       deadline_expired: "Prazo expirado",
       paused: "Contrato pausado",
+      not_paused: "Contrato não pausado",
       already_processed: "Já processado",
       wrong_native_value: "Valor nativo errado",
       invalid_input: "Parâmetro inválido",
@@ -349,7 +363,13 @@ const PT_SENTENCES = {
   "Check the project's official channels for the pause reason and expected end.": "Veja nos canais oficiais do projeto o motivo da pausa e quando deve acabar.",
   "Do not retry until the contract is unpaused (read paused() with eth_call).": "Não tente de novo até o contrato sair da pausa (leia paused() com eth_call).",
   "The action had already been completed, so this transaction was rejected.": "A ação já tinha sido concluída, por isso esta transação foi rejeitada.",
-  "Another party (or another transaction from the same sender) executed the same action first; the sender lost the race.": "Outra parte (ou outra transação do mesmo remetente) executou a mesma ação antes; o remetente perdeu a corrida.",
+  "The same action was executed first, by another account or by an earlier transaction of the sender; the revert does not say which.": "A mesma ação foi executada antes, por outra conta ou por uma transação anterior do remetente; o revert não diz qual.",
+  "The function only works while the contract is paused, and the contract was not paused.": "A função só funciona com o contrato pausado, e o contrato não estava pausado.",
+  "The call is an emergency or maintenance action reserved for the paused state (for example unpause, a recovery or an emergency withdrawal).": "A chamada é uma ação de emergência ou manutenção reservada ao estado pausado (por exemplo unpause, uma recuperação ou um saque de emergência).",
+  "The contract was unpaused before this transaction was included.": "O contrato saiu da pausa antes de esta transação ser incluída.",
+  "Read paused() with eth_call to see the current state.": "Leia paused() com eth_call para ver o estado atual.",
+  "Use the regular (non-emergency) function while the contract is active, or ask the operators whether a pause is planned.": "Use a função normal (sem ser de emergência) enquanto o contrato estiver ativo, ou pergunte aos operadores se há uma pausa prevista.",
+  "The category was inferred from words in the reason, not from a known error, so it is a reading of the text rather than a confirmed meaning.": "A categoria foi inferida de palavras do motivo, não de um erro conhecido; é uma leitura do texto, não um significado confirmado.",
   "The transaction was a duplicate submission.": "A transação foi um envio duplicado.",
   "Check the status of the action (order, relay, claim) before retrying; resubmitting will fail the same way.": "Confira o status da ação (ordem, relay, claim) antes de tentar de novo; reenviar vai falhar do mesmo jeito.",
   "Only the gas fee was spent; no funds moved in a reverted transaction.": "Só a taxa de gas foi gasta; numa transação revertida nenhum fundo se move.",
@@ -442,6 +462,17 @@ const PT_PATTERNS = [
   [/^The revert reason is not available: .*$/,
     "O motivo do revert não está disponível: o explorer não o informou e reexecutar a chamada exige um nó RPC archive."],
   [/^Event logs unavailable: (.*)$/, "Logs de eventos indisponíveis: $1"],
+  [/^The explorer's event logs failed \((.*)\); events were read from the RPC receipt instead and are cited to it\.$/,
+    "Os logs de eventos do explorer falharam ($1); os eventos foram lidos do recibo via RPC e citam essa fonte."],
+  [/^Only the first (\d+) event logs were read: .*$/,
+    "Só os primeiros $1 logs de eventos foram lidos: o explorer tem mais páginas que o limite e o recibo via RPC não estava disponível, então eventos e transferências posteriores podem faltar."],
+  [/^Only the first (\d+) internal calls were read: .*$/,
+    "Só as primeiras $1 chamadas internas foram lidas: o explorer tem mais páginas que o limite, então chamadas internas posteriores (e transferências nativas feitas por elas) podem faltar."],
+  [/^The RPC node's chain id \(eth_chainId\) could not be read, so it is not confirmed that its data belongs to (.*)\.$/,
+    "Não foi possível ler o chain id do nó RPC (eth_chainId), então não está confirmado que os dados dele pertencem a $1."],
+  [/^(.*) could not be read with eth_call \((.*)\), so it is not known whether retrying now would pass this check\.$/,
+    (_, what, why) => `Não foi possível ler com eth_call: ${checkSubjectPt(what)} (${why}); não se sabe se tentar de novo agora passaria nessa verificação.`],
+  [/^JSON-RPC transaction receipt \(event logs\)$/, "Recibo da transação via JSON-RPC (logs de eventos)"],
   [/^Internal calls unavailable: (.*)$/, "Chamadas internas indisponíveis: $1"],
   // Gas note details.
   [/^This reverted transaction still cost (.*)\. Running the same call .*$/,
@@ -464,6 +495,17 @@ const PT_PATTERNS = [
   [/^(.*) \(error_definition\) in (.*)$/, "$1 (definição do erro) em $2"],
   [/^(.*) \(revert_site\) in (.*)$/, "$1 (linha do revert) em $2"],
 ];
+
+// "Balance of the sender 0x… in USDC" / "Allowance from the holder 0x… to the caller 0x…"
+function checkSubjectPt(text) {
+  const roles = STRINGS.pt.roles;
+  const role = (r) => roles[r] || r;
+  let m = text.match(/^Balance of the (.+) (0x\S+) in (.+)$/);
+  if (m) return STRINGS.pt.checkBalance(`${role(m[1])} ${m[2]}`, m[3]);
+  m = text.match(/^Allowance from the (.+) (0x\S+) to the (.+) (0x\S+)$/);
+  if (m) return STRINGS.pt.checkAllowance(`${role(m[1])} ${m[2]}`, `${role(m[3])} ${m[4]}`);
+  return text;
+}
 
 export function translate(text, lang) {
   if (lang !== "pt" || !text) return text;

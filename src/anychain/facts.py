@@ -11,9 +11,9 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
-from anychain.abi.decoder import AbiOrigin, DecodedRevert
+from anychain.abi.decoder import AbiOrigin, DecodedRevert, json_safe
 
 
 class _Model(BaseModel):
@@ -44,10 +44,14 @@ class Gap(_Model):
 
 
 class Amount(_Model):
-    raw: int
+    raw: int  # serialized to JSON as a decimal string: uint256 does not fit a JS number
     decimals: int | None
     symbol: str | None
     formatted: str
+
+    @field_serializer("raw", when_used="json")
+    def _raw_as_text(self, raw: int) -> str:
+        return str(raw)
 
 
 class Party(_Model):
@@ -86,6 +90,10 @@ class CallFacts(_Model):
     decoded_with: AbiOrigin | None = None
     sources: list[str] = Field(default_factory=list)
 
+    @field_serializer("arguments", when_used="json")
+    def _safe_arguments(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        return {name: json_safe(value) for name, value in arguments.items()}
+
 
 class Transfer(_Model):
     standard: str  # "native", "ERC-20", "ERC-721", "ERC-1155"
@@ -94,9 +102,13 @@ class Transfer(_Model):
     sender: str
     recipient: str
     amount: Amount | None = None
-    token_id: int | None = None
+    token_id: int | None = None  # serialized to JSON as a decimal string (uint256)
     via: str  # "transaction value", "internal call", "event log #N"
     sources: list[str] = Field(default_factory=list)
+
+    @field_serializer("token_id", when_used="json")
+    def _token_id_as_text(self, token_id: int | None) -> str | None:
+        return None if token_id is None else str(token_id)
 
 
 class EventFacts(_Model):
@@ -110,6 +122,10 @@ class EventFacts(_Model):
     decoded_with: AbiOrigin | None = None
     raw_topics: list[str] = Field(default_factory=list)
     sources: list[str] = Field(default_factory=list)
+
+    @field_serializer("arguments", when_used="json")
+    def _safe_arguments(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        return {name: json_safe(value) for name, value in arguments.items()}
 
 
 class InternalCallFacts(_Model):

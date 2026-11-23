@@ -12,7 +12,7 @@ from typing import Any
 
 from eth_abi.abi import decode as abi_decode
 from eth_abi.exceptions import DecodingError
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
 from anychain.abi.known import PANIC_CODES, STANDARD_ABI
 from anychain.abi.signatures import canonical_type, event_topic, selector, signature
@@ -46,11 +46,32 @@ STANDARD_PROVENANCE = AbiProvenance(
 )
 
 
+# Largest integer a JavaScript number (IEEE 754 double) represents exactly.
+MAX_SAFE_INTEGER = 2**53 - 1
+
+
+def json_safe(value: Any) -> Any:
+    """Integers beyond 2^53 as decimal strings, so browsers do not round uint256 values."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int) and abs(value) > MAX_SAFE_INTEGER:
+        return str(value)
+    if isinstance(value, list | tuple):
+        return [json_safe(item) for item in value]
+    if isinstance(value, dict):
+        return {key: json_safe(item) for key, item in value.items()}
+    return value
+
+
 class DecodedParam(_Model):
     name: str
     type: str
     value: Any
     indexed: bool = False
+
+    @field_serializer("value", when_used="json")
+    def _safe_value(self, value: Any) -> Any:
+        return json_safe(value)
 
 
 class DecodedCall(_Model):

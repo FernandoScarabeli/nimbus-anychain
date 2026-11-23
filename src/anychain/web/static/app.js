@@ -517,7 +517,7 @@ function diagnosis(report) {
   const site = sites.find((s) => !s.candidate) || sites[0];
   const list = (label, items) =>
     items?.length ? `<div><p class="diag-label">${esc(label)}</p><ul class="diag-list">${items.map((i) => `<li>${esc(tr(i))}</li>`).join("")}</ul></div>` : "";
-  const checks = (d.state_checks || []).map((c) => `${c.description}: ${c.result} (${c.note})`);
+  const checks = (d.state_checks || []).map(stateCheck);
   const level = t("confidenceLevels")[d.confidence] || d.confidence;
   return `
     <div class="diag-top">
@@ -532,6 +532,18 @@ function diagnosis(report) {
     </div>
     ${checks.length ? `<div class="diag-cols">${list(t("currentState"), checks)}</div>` : ""}
     ${d.evidence?.length ? `<details class="more"><summary>${esc(t("evidence"))} (${d.evidence.length})</summary><ul class="diag-list">${d.evidence.map((e) => `<li>${esc(tr(e))}</li>`).join("")}</ul></details>` : ""}`;
+}
+
+/* Built from the structured fields so the sentence follows the page language. */
+function stateCheck(c) {
+  if (!c.kind) return `${c.description}: ${c.result} (${c.note})`;
+  const role = (r) => t("roles")[r] || r;
+  const who = `${role(c.account_role)} ${short(c.account)}`;
+  const subject = c.kind === "allowance"
+    ? t("checkAllowance", who, `${role(c.spender_role)} ${short(c.spender)}`)
+    : t("checkBalance", who, c.asset);
+  const verdict = c.needed == null ? "" : ` (${t(c.enough ? "checkEnough" : "checkNotEnough", c.needed)})`;
+  return `${subject}: ${c.value}${verdict}. ${t("checkLatest")}`;
 }
 
 function codeBlock(snippet) {
@@ -723,7 +735,7 @@ function side(report) {
   if (facts.related?.length) parts.push(relatedList(facts));
   const notes = report.grounding?.security_notes || [];
   if (notes.length) parts.push(securityNotes(notes));
-  const gaps = [...facts.gaps, ...(report.grounding?.gaps || [])];
+  const gaps = [...facts.gaps, ...(report.diagnosis?.gaps || []), ...(report.grounding?.gaps || [])];
   if (gaps.length) {
     parts.push(`<section class="section"><h2 class="section-title">${esc(t("notKnown"))}</h2><ul class="rows">${gaps.map((g) => `<li>${esc(tr(g.detail))}</li>`).join("")}</ul></section>`);
   }

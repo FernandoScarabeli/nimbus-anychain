@@ -4658,6 +4658,14 @@
    "result": "0x1"
   }
  },
+ "POST https://eth.drpc.org/ eth_getStorageAt [\"0x5c7bcd6e7de5423a257d81b442095a1a6ced35c5\",\"0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc\",\"0x192c205\"]": {
+  "status": 200,
+  "body": {
+   "id": 1,
+   "jsonrpc": "2.0",
+   "result": "0x000000000000000000000000456ac26e5ec083ee9889eba0d1a0a582502b8e84"
+  }
+ },
  "POST https://eth.drpc.org/ eth_getStorageAt [\"0x5c7bcd6e7de5423a257d81b442095a1a6ced35c5\",\"0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc\",\"latest\"]": {
   "status": 200,
   "body": {

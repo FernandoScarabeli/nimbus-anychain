@@ -131,6 +131,7 @@ _FACT_WORD = re.compile(
     r"chamou|saldo)\b",
     re.I,
 )
+_FENCED = re.compile(r"```.*?(```|$)", re.S)  # quoted code: not a statement of fact
 _HEADING = re.compile(r"^\s*(\*\*[^*]+\*\*|#+ .*)\s*$")
 # Claims about *who* lacked funds, checked when the facts cannot tell (see unsupported_claims).
 _ACCOUNT_CATEGORIES = {"insufficient_balance", "insufficient_allowance", "token_transfer_failed"}
@@ -376,7 +377,7 @@ def unknown_numbers(text: str, context: dict[str, Any]) -> list[str]:
         for value in _parse_number(match.group(1), english_only=True)
     }
     symbols = {symbol.upper() for _, symbol in _AMOUNT.findall(corpus)}
-    bare = _NOT_NUMBERS.sub(" ", _QUOTED.sub(" ", text))
+    bare = _NOT_NUMBERS.sub(" ", _QUOTED.sub(" ", _FENCED.sub(" ", text)))
     problems = []
     for match in _NUMBER.finditer(bare):
         number = match.group(1)
@@ -400,7 +401,7 @@ def uncited_sentences(text: str) -> list[str]:
     need a citation. A citation right after the sentence's full stop still counts.
     """
     sentences = []
-    for line in text.splitlines():
+    for line in _FENCED.sub("", text).splitlines():
         if _HEADING.match(line):
             continue
         for match in _SENTENCE.finditer(line):

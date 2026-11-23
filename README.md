@@ -13,18 +13,20 @@ This is my solution to challenge 1.4 of the CloudWalk Nimbus program.
 
 - **Explains transactions:** calls, value and token transfers (native, ERC-20, ERC-721,
   ERC-1155 single and batch, value sent to a new contract), emitted events, fees in the asset
-  they were paid in.
+  they were paid in (the fee currency on Celo, the L1 data fee on OP Stack chains), also when
+  only the RPC node is available; a fee missing a component is marked partial.
 - **Diagnoses failures:** decodes revert strings, custom errors and panic codes, classifies
   the failure (slippage, allowance, permission, already processed, out of gas, ...), lists
   likely causes and next steps, and reads current balances or allowances with `eth_call`
   when they matter. Known reasons from widely used libraries (OpenZeppelin, Uniswap, Across)
   get high confidence; a category inferred from keywords keeps the raw reason, medium
   confidence, and respects negation (`Pausable: not paused` is not "paused").
-- **Grounds answers in contract code:** finds the called function and the check that most
-  likely reverted in the configured GitHub repositories, pinned to a commit, and adds
-  pattern-based security notes. A revert line is presented as the failing check only when it
-  sits inside the called contract's confirmed source; text or selector matches elsewhere are
-  shown as *candidates*.
+- **Grounds answers in contract code:** quotes the called function and the check that
+  reverted from the explorer's verified source of the contract that actually ran (the
+  implementation, for proxies), and from the configured GitHub repositories pinned to a
+  commit. Repository code counts as the code that ran only when its function is identical to
+  the deployed source; otherwise, or when the deployed compiler falls outside the file's
+  `pragma`, it is shown as a *candidate*. Pattern-based security notes link to the lines.
 - **Runs on any EVM network:** a network is one YAML file (explorer, RPC, repositories, ABI
   strategy). Ethereum mainnet, Sepolia, OP Mainnet and Celo are included; Celo was added with
   its YAML file alone, as a check that nothing network-specific lives in the code.
@@ -198,11 +200,16 @@ Environment variables (`.env.example`):
 ```bash
 scripts/demo.sh              # three transactions on the CLI, then the web page
 scripts/demo.sh --no-serve   # CLI only
+scripts/demo.sh --offline    # no network at all: replays the recorded responses
 ```
 
 The script installs the dependencies, explains three mainnet transactions (one per mode)
 with their traces, and starts the web page. If Ollama is not running it shows the
-deterministic reports and says how to enable the explanations.
+deterministic reports and says how to enable the explanations. `--offline` needs no
+explorer, RPC node, repository or model: it replays the responses recorded in
+`tests/cassettes` (the same ones the tests use) and prints the deterministic reports, so the
+basic flow can be checked anywhere. Any single transaction works the same way:
+`uv run anychain explain <hash> --replay tests/cassettes --no-llm`.
 
 In the web page, try these Ethereum mainnet hashes:
 
@@ -319,22 +326,27 @@ trace. The answer above is the rewrite.
 
 ## Limitations
 
-- **Repository grounding is lexical.** Solidity is scanned with a light parser instead of a
-  compiler, and nothing proves which bytecode ran at that block. When the executed contract
-  has a known name, a same-selector function from another contract is not quoted at all.
-  Code matched by selector only (for unnamed contracts), or a revert message found outside the called function, is marked as a *candidate* in
-  the page, the sources and the model's context, and the model is told not to present it as
-  the line that failed.
+- **Code grounding compares source, not bytecode.** Solidity is scanned with a light parser.
+  The reference for "the code that ran" is the explorer's verified source of the executed
+  contract at the time of the analysis (for an upgradeable proxy, today's implementation, which
+  may differ from the one at that block). Repository code is confirmed only when its function
+  is token-for-token identical to it; anything else (no verified source, a different body, a
+  compiler outside the `pragma`, a selector-only match, a revert found by text elsewhere) is a
+  *candidate* in the page, the sources and the model's context, and the model is told not to
+  present it as the line that failed. A revert is pinned to a line when it sits inside the
+  called function, or when it is the only place the deployed source raises that error.
 - **State checks read the current state.** Without an archive node, balances and allowances
   are read at the latest block, not at the time of the transaction, and are labelled that way.
 - **Revert reasons depend on the explorer or an archive/tracing node.** When neither has
   them, the reason is reported as unknown.
 - **Security notes are patterns, not an audit.** They point at lines worth reading.
-- **Local models are slow and sometimes imprecise.** Answers are checked for citations,
-  unknown identifiers and claims the facts cannot support (such as blaming a specific account
-  for missing funds), with one automatic rewrite when a check fails. The facts are always shown
-  next to the prose, but the wording can vary between runs, and the checks only cover these
-  specific mistakes.
+- **Local models are slow and sometimes imprecise.** Every answer is checked against the
+  facts: source ids, addresses and hashes, amounts per token, every other number (gas, fees,
+  nonces, blocks), the status, who lacked funds and who completed an action first, and
+  factual sentences that cite nothing. A failed check gets one automatic rewrite; what still
+  fails is listed under the answer, and sentences without a source are underlined in the page.
+  The critical fields (status, value, fee, diagnosis) are always shown from the facts, outside
+  the prose. A citation proves where a claim should come from, not that the wording is right.
 - **Related transactions** come from the explorer's address history around the transaction's
   block, so very busy senders may show none. A later call to the same method is called a retry
   only when its decoded arguments match too (deadline and minimum/maximum amounts may differ);
@@ -344,9 +356,13 @@ trace. The answer above is the rewrite.
   incomplete is listed as a gap.
 - **Uint256 values in the API are strings.** Token ids, raw amounts and large decoded
   arguments are serialized as decimal strings so browsers do not round them.
-- **Answer checks are narrow.** Amount checks only cover numbers followed by a token symbol
-  that appears in the facts; status checks catch explicit success claims in English and
-  Portuguese. The facts panel is the reference.
+- **Answer checks are pattern-based.** Numbers under 100 and percentages are not checked
+  (they are often counted or worded, not copied); status and attribution checks catch explicit
+  claims in English and Portuguese. The facts panel is the reference.
+- **Fees on other rollups.** The RPC fallback adds the L1 data fee that OP Stack receipts
+  report; fee components a receipt does not carry (an OP Stack operator fee, other rollups'
+  schemes) make the fee *partial*, with a gap saying so. The explorer's fee is used whenever
+  it is available.
 - **The explorer's chain is not verified.** The RPC node's chain id is checked against the
   config; the explorer URL is trusted as configured.
 - **State lives in memory.** The server keeps the last 50 analyses; there is no database.

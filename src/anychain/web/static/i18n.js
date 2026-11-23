@@ -500,6 +500,9 @@ const PT_PATTERNS = [
   [/^(.*) reverts with a string message here\. .*$/,
     "$1 reverte com uma mensagem em texto aqui. Erros customizados (Solidity 0.8.4+) são mais baratos de implantar e de reverter, e podem carregar os valores que falharam."],
   [/^Sender's other transactions unavailable: (.*)$/, "Outras transações do remetente indisponíveis: $1"],
+  // Fees paid in a token that could not be identified.
+  [/^(.*) units of an unidentified fee token$/, "$1 unidades de um token de taxa não identificado"],
+  [/^(.*) an unidentified fee token$/, "$1 em um token de taxa não identificado"],
   // Answer check warnings.
   [/^The answer cites no sources\.$/, "A resposta não cita fontes."],
   [/^The answer cites unknown sources: (.*)\.$/, "A resposta cita fontes desconhecidas: $1."],

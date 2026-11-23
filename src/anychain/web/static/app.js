@@ -484,7 +484,7 @@ function head(report) {
     [t("network"), facts.network],
     facts.block_number != null ? [t("block"), facts.block_number.toLocaleString(state.lang === "pt" ? "pt-BR" : "en-US")] : null,
     time ? [t("time"), time] : null,
-    facts.fee ? [t("fee"), facts.fee.formatted + (facts.fee_partial ? ` (${t("feePartial")})` : "")] : null,
+    facts.fee ? [t("fee"), tr(facts.fee.formatted) + (facts.fee_partial ? ` (${t("feePartial")})` : "")] : null,
   ].filter(Boolean);
   return `
     <div class="tx-head">
@@ -547,7 +547,7 @@ function stateCheck(c) {
 }
 
 function codeBlock(snippet) {
-  const hit = Number((snippet.url.match(/#L(\d+)/) || [])[1]);
+  const hit = snippet.line ?? Number((snippet.url.match(/#L(\d+)/) || [])[1]);
   // Only the failing line and its immediate code neighbours; comments around it add noise.
   const picked = snippet.code
     .split("\n")
@@ -778,7 +778,7 @@ function factList(facts) {
   }
   const valueNote = { returned: "valueReturned", not_settled: "valueNotSettled" }[facts.value_outcome];
   rows.push([t("value"), esc(facts.value.formatted) + (valueNote ? `<span class="sub">${esc(t(valueNote))}</span>` : "")]);
-  if (facts.fee) rows.push([t("fee"), esc(facts.fee.formatted) + (facts.fee_partial ? `<span class="sub">${esc(t("feePartialHint"))}</span>` : "")]);
+  if (facts.fee) rows.push([t("fee"), esc(tr(facts.fee.formatted)) + (facts.fee_partial ? `<span class="sub">${esc(t("feePartialHint"))}</span>` : "")]);
   if (facts.gas_used != null) {
     const pct = facts.gas_limit
       ? `<span class="sub">${esc(t("gasOfLimit", Math.round((facts.gas_used / facts.gas_limit) * 100), facts.gas_limit.toLocaleString(locale)))}</span>`

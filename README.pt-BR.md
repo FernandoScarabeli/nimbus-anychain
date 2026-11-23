@@ -13,19 +13,22 @@ Esta é a minha solução para o desafio 1.4 do programa CloudWalk Nimbus.
 
 - **Explica transações:** chamadas, transferências de valor e de tokens (nativas, ERC-20,
   ERC-721, ERC-1155 simples e em lote, valor enviado a um contrato criado), eventos emitidos e
-  taxas no ativo em que foram pagas.
+  taxas no ativo em que foram pagas (a moeda de taxa na Celo, a taxa de dados da L1 nas redes
+  OP Stack), inclusive quando só o nó RPC está disponível; uma taxa sem alguma parte aparece
+  como parcial.
 - **Diagnostica falhas:** decodifica mensagens de revert, custom errors e panic codes,
   classifica a falha (slippage, allowance, permissão, ação já processada, falta de gas, ...),
   lista causas prováveis e próximos passos, e lê saldos ou allowances atuais com `eth_call`
   quando eles importam. Motivos conhecidos de bibliotecas muito usadas (OpenZeppelin,
   Uniswap, Across) recebem confiança alta; uma categoria inferida por palavras-chave mantém o
   motivo bruto, confiança média e respeita a negação (`Pausable: not paused` não é "pausado").
-- **Fundamenta as respostas no código do contrato:** encontra a função chamada e a
-  verificação que mais provavelmente reverteu nos repositórios GitHub configurados, fixados
-  num commit, e adiciona notas de segurança baseadas em padrões. Uma linha de revert só é
-  apresentada como a verificação que falhou quando está dentro do código confirmado do
-  contrato chamado; correspondências por texto ou seletor em outros lugares aparecem como
-  *candidatas*.
+- **Fundamenta as respostas no código do contrato:** cita a função chamada e a verificação
+  que reverteu a partir do código verificado no explorer do contrato que de fato rodou (a
+  implementação, no caso de proxies) e dos repositórios GitHub configurados, fixados num
+  commit. O código do repositório só conta como o que rodou quando a função é idêntica ao
+  código implantado; caso contrário, ou quando o compilador usado no deploy não atende ao
+  `pragma` do arquivo, ele aparece como *candidato*. Notas de segurança baseadas em padrões
+  apontam para as linhas.
 - **Roda em qualquer rede EVM:** uma rede é um arquivo YAML (explorer, RPC, repositórios,
   estratégia de ABI). Ethereum mainnet, Sepolia, OP Mainnet e Celo já vêm incluídas; a Celo
   foi adicionada só com o arquivo YAML, como prova de que nada específico de rede fica no
@@ -203,11 +206,16 @@ Variáveis de ambiente (`.env.example`):
 ```bash
 scripts/demo.sh              # três transações na CLI, depois a página web
 scripts/demo.sh --no-serve   # só a CLI
+scripts/demo.sh --offline    # sem rede nenhuma: reproduz as respostas gravadas
 ```
 
 O script instala as dependências, explica três transações da mainnet (uma por modo) com seus
 traces e sobe a página web. Se o Ollama não estiver rodando, ele mostra os relatórios
-determinísticos e diz como ativar as explicações.
+determinísticos e diz como ativar as explicações. O `--offline` não precisa de explorer, nó
+RPC, repositório nem modelo: ele reproduz as respostas gravadas em `tests/cassettes` (as
+mesmas dos testes) e mostra os relatórios determinísticos, então o fluxo básico pode ser
+conferido em qualquer máquina. Vale para qualquer transação gravada:
+`uv run anychain explain <hash> --replay tests/cassettes --no-llm`.
 
 Na página web, experimente estes hashes da Ethereum mainnet:
 
@@ -325,22 +333,29 @@ que culpa uma conta específica sem ressalva dispara uma reescrita automática, 
 
 ## Limitações
 
-- **O grounding no repositório é léxico.** O Solidity é lido com um parser leve, sem
-  compilador, e nada prova qual bytecode rodou naquele bloco. Quando o contrato executado tem
-  nome conhecido, uma função de outro contrato com o mesmo seletor não é citada. Código
-  encontrado só pelo seletor (em contratos sem nome), ou uma mensagem de revert achada fora da função chamada, é marcado como
-  *candidato* na página, nas fontes e no contexto do modelo, e o modelo é instruído a não
-  apresentá-lo como a linha que falhou.
+- **O grounding compara código-fonte, não bytecode.** O Solidity é lido com um parser leve.
+  A referência do "código que rodou" é o código verificado no explorer do contrato executado,
+  no momento da análise (num proxy atualizável, a implementação de hoje, que pode diferir da
+  que estava ativa naquele bloco). O código do repositório só é confirmado quando a função é
+  idêntica a ele, token por token; qualquer outro caso (sem código verificado, corpo
+  diferente, compilador fora do `pragma`, só o seletor bate, revert achado por texto em outro
+  lugar) vira *candidato* na página, nas fontes e no contexto do modelo, e o modelo é
+  instruído a não apresentá-lo como a linha que falhou. Um revert é ligado a uma linha quando
+  está dentro da função chamada, ou quando é o único lugar do código implantado que dispara
+  aquele erro.
 - **As checagens de estado leem o estado atual.** Sem um nó archive, saldos e allowances são
   lidos no bloco mais recente, não no momento da transação, e aparecem identificados assim.
 - **O motivo do revert depende do explorer ou de um nó archive/com tracing.** Quando nenhum
   dos dois tem o motivo, ele é informado como desconhecido.
 - **Notas de segurança são padrões, não auditoria.** Elas apontam linhas que vale a pena ler.
-- **Modelos locais são lentos e às vezes imprecisos.** As respostas são checadas quanto a
-  citações, identificadores desconhecidos e afirmações que os fatos não sustentam (como culpar
-  uma conta específica pelo saldo que faltou), com uma reescrita automática quando uma
-  checagem falha. Os fatos sempre aparecem ao lado do texto, mas a redação pode variar entre
-  execuções, e as checagens cobrem só esses erros específicos.
+- **Modelos locais são lentos e às vezes imprecisos.** Toda resposta é conferida com os
+  fatos: ids de fontes, endereços e hashes, valores por token, todos os outros números (gas,
+  taxas, nonces, blocos), o status, quem não tinha saldo e quem concluiu uma ação antes, e
+  frases factuais que não citam nada. Uma checagem que falha gera uma reescrita automática; o
+  que continuar falhando aparece embaixo da resposta, e frases sem fonte ficam sublinhadas na
+  página. Os campos críticos (status, valor, taxa, diagnóstico) sempre aparecem a partir dos
+  fatos, fora do texto. Uma citação mostra de onde a afirmação deveria vir, não que a redação
+  está certa.
 - **Transações relacionadas** vêm do histórico do endereço no explorer em torno do bloco da
   transação, então remetentes muito movimentados podem não mostrar nenhuma. Uma chamada
   posterior ao mesmo método só é tratada como nova tentativa quando os argumentos decodificados
@@ -351,9 +366,14 @@ que culpa uma conta específica sem ressalva dispara uma reescrita automática, 
   aparece como lacuna.
 - **Valores uint256 na API são strings.** IDs de token, valores brutos e argumentos grandes
   são serializados como texto decimal para o navegador não arredondá-los.
-- **As checagens da resposta são estreitas.** A checagem de valores cobre só números seguidos
-  de um símbolo de token presente nos fatos; a de status pega afirmações explícitas de sucesso
-  em inglês e português. O painel de fatos é a referência.
+- **As checagens da resposta são baseadas em padrões.** Números abaixo de 100 e percentuais
+  não são conferidos (costumam ser contados ou escritos por extenso, não copiados); as
+  checagens de status e de autoria pegam afirmações explícitas em inglês e português. O painel
+  de fatos é a referência.
+- **Taxas em outros rollups.** No fallback via RPC, a taxa de dados da L1 que os recibos da
+  OP Stack informam é somada; partes da taxa que o recibo não traz (taxa de operador da OP
+  Stack, esquemas de outros rollups) deixam a taxa *parcial*, com uma lacuna dizendo isso. A
+  taxa do explorer é usada sempre que ele está disponível.
 - **A rede do explorer não é verificada.** O chain id do nó RPC é conferido com a config; a
   URL do explorer é usada como configurada.
 - **O estado fica em memória.** O servidor guarda as últimas 50 análises; não há banco de

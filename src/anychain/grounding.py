@@ -57,6 +57,7 @@ class CodeSnippet(_Model):
     # the contract that executed: a lead to read, not evidence of what ran.
     candidate: bool = False
     truncated: bool = False
+    line: int | None = None  # for a revert site, the line that raises the error
     # "repository": a pinned commit of a configured repository; "verified_source": the source
     # the explorer verified for the executed contract (``repository`` is then its address).
     origin: str = "repository"
@@ -340,6 +341,7 @@ class Grounder:
                     end_line=end,
                     url=base.permalink(path, line),
                     code=base.index.lines(path, start, end),
+                    line=line,
                     matched_by=matched,
                     # Only a match inside the confirmed source of the called function is tied
                     # to the executed code; anywhere else the same message may be other code.

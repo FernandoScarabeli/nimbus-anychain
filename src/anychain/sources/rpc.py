@@ -86,9 +86,9 @@ class RpcClient:
     def code(self, address: str, block: str = "latest") -> str:
         return str(self._call("eth_getCode", [address, block])).lower()
 
-    def implementation_address(self, proxy: str) -> str | None:
+    def implementation_address(self, proxy: str, block: str = "latest") -> str | None:
         """Logic contract behind an EIP-1967 proxy, or None if the slot is empty."""
-        word = self.storage_at(proxy, EIP1967_IMPLEMENTATION_SLOT)
+        word = self.storage_at(proxy, EIP1967_IMPLEMENTATION_SLOT, block)
         address = "0x" + word[-40:]
         return None if int(address, 16) == 0 else address
 

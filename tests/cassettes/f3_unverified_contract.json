@@ -997,5 +997,21 @@
    "items": [],
    "next_page_params": null
   }
+ },
+ "POST https://eth.drpc.org/ eth_chainId []": {
+  "status": 200,
+  "body": {
+   "id": 1,
+   "jsonrpc": "2.0",
+   "result": "0x1"
+  }
+ },
+ "POST https://eth.drpc.org/ eth_getStorageAt [\"0x4313c378cc91ea583c91387b9216e2c03096b27f\",\"0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc\",\"0x192c204\"]": {
+  "status": 200,
+  "body": {
+   "id": 1,
+   "jsonrpc": "2.0",
+   "result": "0x000000000000000000000000f24c4f65041832a4357c5d77c027ff915096ce70"
+  }
  }
 }

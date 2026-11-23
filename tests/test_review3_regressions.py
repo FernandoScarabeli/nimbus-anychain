@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
+import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -272,3 +273,50 @@ def test_offline_replay_explains_without_network(
     assert code == 0
     assert "Category: slippage" in out
     assert "INSUFFICIENT_OUTPUT_AMOUNT" in out and "verified source" in out
+
+
+def test_proxy_upgraded_since_the_transaction_is_not_quoted_as_what_ran(
+    ethereum: NetworkConfig,
+) -> None:
+    older = "0x" + "0d" * 20
+
+    def upgraded_since(request: httpx.Request, body: Any) -> Any:
+        if request.method == "POST" and b"eth_getStorageAt" in request.content:
+            return {**body, "result": "0x" + "0" * 24 + older[2:]}
+        return body
+
+    ctx = context_for(ethereum, Patched(cassette("f2_custom_error_proxy"), upgraded_since))
+    report = Assistant(ctx, None).prepare(CASES["f2_custom_error_proxy"]).report
+    assert all(s.origin != "verified_source" for s in report.grounding.snippets)
+    gap = next(g for g in report.grounding.gaps if "upgraded after this transaction" in g.detail)
+    assert older in gap.detail
+
+
+def test_new_gaps_titles_and_warnings_are_translated() -> None:
+    texts = [
+        "The fee shown is partial: the L1 data fee is not in the node's receipt, so the total "
+        "charged was higher. The explorer reports the full fee.",
+        "The fee was paid in the token 0xab, whose symbol and decimals could not be read; "
+        "the amount is in its raw units.",
+        "SpokePool.fillRelay (revert_site) in the verified source of 0xab",
+        "The answer states numbers that are not in the facts: 42,000.",
+        "2 sentence(s) state facts without a source id; they are not tied to the evidence.",
+        "1258 units of an unidentified fee token",
+    ]
+    script = (
+        "import('./src/anychain/web/static/i18n.js').then((m) => {"
+        f"for (const t of {json.dumps(texts)}) console.log(m.translate(t, 'pt'));}})"
+    )
+    out = subprocess.run(
+        ["node", "--input-type=module", "-e", script],
+        cwd=Path(__file__).parent.parent,
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.splitlines()
+    assert out[0].startswith("A taxa mostrada é parcial")
+    assert out[1].startswith("A taxa foi paga no token 0xab")
+    assert out[2] == "SpokePool.fillRelay (linha do revert) no código verificado de 0xab"
+    assert out[3] == "A resposta cita números que não estão nos fatos: 42,000."
+    assert out[4].startswith("2 frase(s) afirmam fatos sem citar fonte")
+    assert out[5] == "1258 unidades de um token de taxa não identificado"

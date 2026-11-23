@@ -16,8 +16,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from anychain.context import ChainContext
 from anychain.diagnosis import Diagnosis, diagnose
+from anychain.errors import UpstreamError
 from anychain.explainer import TransactionExplainer
-from anychain.facts import Source, SourceKind, TransactionFacts
+from anychain.facts import Gap, Source, SourceKind, TransactionFacts
 from anychain.gas import GasNote, gas_notes
 from anychain.grounding import DeployedCode, Grounder, Grounding
 from anychain.llm.base import LLMClient, LLMError, Message
@@ -139,9 +140,12 @@ class Assistant:
         _stage("diagnosis", "classifying the outcome")
         diagnosis = diagnose(facts, self.ctx.rpc, self.ctx.explorer)
         _stage("grounding", "locating the contract source code")
+        deployed, upgraded = self._deployed_code(facts)
         grounding = Grounder(self.ctx.repositories).ground(
-            facts, self._contract_names(facts), self._deployed_code(facts)
+            facts, self._contract_names(facts), deployed
         )
+        if upgraded is not None:
+            grounding = grounding.model_copy(update={"gaps": [*grounding.gaps, upgraded]})
         notes = gas_notes(facts, grounding)
         sources = _all_sources(facts, diagnosis, grounding)
         report = Report(
@@ -176,21 +180,40 @@ class Assistant:
             update={"answer": answer, "llm_error": llm_error}
         )
 
-    def _deployed_code(self, facts: TransactionFacts) -> DeployedCode | None:
-        """The explorer's record of the code that ran (the implementation, for proxies)."""
+    def _deployed_code(self, facts: TransactionFacts) -> tuple[DeployedCode | None, Gap | None]:
+        """The explorer's record of the code that ran (the implementation, for proxies).
+
+        For an EIP-1967 proxy the implementation slot is also read at the transaction's block:
+        if the proxy was upgraded since, today's verified source is not what ran, so it is
+        not used as the reference (and the gap says why).
+        """
         target = facts.target
         if target is None or facts.call is None:
-            return None
-        logic = self.ctx.resolver.resolve(target.address).logic_address
+            return None, None
+        resolved = self.ctx.resolver.resolve(target.address)
+        logic = resolved.logic_address
+        if resolved.implementation and facts.block_number:
+            try:
+                then = self.ctx.rpc.implementation_address(target.address, hex(facts.block_number))
+            except (UpstreamError, ValueError):
+                then = None  # no archive state: today's implementation is assumed
+            if then is not None and then.lower() != logic.lower():
+                return None, Gap(
+                    topic="source code",
+                    detail=f"The proxy was upgraded after this transaction: it ran {then}, "
+                    f"while the explorer now points to {logic}. Today's source is not "
+                    "quoted as the code that ran.",
+                )
         info = self.ctx.resolver.contract(logic)
         if info is None:
-            return None
-        return DeployedCode(
+            return None, None
+        deployed = DeployedCode(
             address=logic,
             url=self.ctx.explorer.contract_code_url(logic),
             compiler_version=info.compiler_version,
             sources=info.sources if info.is_verified else {},
         )
+        return deployed, None
 
     def _contract_names(self, facts: TransactionFacts) -> list[str]:
         """Names the executed contract may have in source code, most specific first."""

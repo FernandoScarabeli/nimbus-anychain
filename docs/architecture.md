@@ -58,10 +58,17 @@ flowchart LR
    failures it reads the current state with `eth_call` (holder and spender follow the ERC-20
    roles of the call), labelled as current state; a read that fails becomes a diagnosis gap.
 5. **Ground.** `Grounder` finds the called function, the custom error definition and the
-   line that most likely reverted in the pinned repositories, with permalinks to the commit.
-   A snippet is marked `candidate` unless it is tied to the called contract (function matched
-   by contract name and selector, revert line inside that function); candidates are labelled
-   as such in the page, the source list and the model's context. It also
+   line that reverted in two kinds of source: the explorer's verified source of the executed
+   contract (the implementation behind a proxy) and the pinned repositories, with permalinks
+   to the commit. The verified source is the reference for what ran. A repository function is
+   confirmed only when it is identical to the deployed one after removing comments and
+   whitespace; when it differs, the deployed function is quoted and the repository one is a
+   `candidate`; without a verified source it stays a `candidate`, and a deployed compiler
+   outside the file's `pragma` says the commit is not what ran (SushiSwap's
+   `UniswapV2Router02` is not Uniswap's commit). A revert line is confirmed inside the
+   confirmed function, or as the only place the deployed source raises that error (an
+   internal function reached by the call). Candidates are labelled as such in the page, the
+   source list and the model's context. It also
    adds pattern-based security notes (proxy admin, `tx.origin`, `delegatecall`, external calls
    without a visible reentrancy guard, unverified code, unlimited approvals, flagged
    addresses). These are leads for a review, not audit findings.
@@ -77,7 +84,11 @@ flowchart LR
    when the facts cannot tell whose balance or allowance was missing (no ABI for the executed
    contract), no sentence may blame a specific account without hedging. Token amounts in the
    text must match an amount in the facts (rounding and 1,234.5/1.234,5 notation allowed),
-   and no sentence may say a failed or pending transaction succeeded. An answer that fails
+   and no sentence may say a failed or pending transaction succeeded. Every other number of
+   100 or more (gas, fees, nonces, blocks) must match a number in the facts, so a cited
+   "42,000 gas" for 21,000 fails, and a sentence that states a fact (a number, an address, a
+   word like failed or paid) without a source id is listed; the page underlines it. An
+   answer that fails
    these checks gets one rewrite round, logged as `llm_retry` with the reason. Problems that
    remain are reported next to the answer, not hidden.
 
@@ -148,8 +159,9 @@ Every module logs through `logging` with an `event` field. Two sinks consume it:
 - the trace attached to each analysis, scoped with a context variable so concurrent analyses
   do not mix; the CLI prints it with `--trace`, and the page shows it in a collapsible panel
 
-The RPC URL is the one secret that can sit in the config (`/v2/<key>`). `RpcClient` keeps it
-private and exposes only `scheme://host`, which is what reaches both sinks, error messages,
+Endpoints that can carry a key are POST endpoints: the RPC node (`/v2/<key>`) and LLM
+providers (a key in the base URL). `HttpClient.post_json` logs, traces and raises with the
+origin only (`scheme://host`), and `RpcClient` exposes only that origin, which is what reaches both sinks, error messages,
 the source list and the model; a regression test checks all of them.
 
 ## Testing
@@ -157,4 +169,10 @@ the source list and the model; a regression test checks all of them.
 The tests run offline against recorded responses ("cassettes") of six real mainnet
 transactions: an ETH transfer, a USDC transfer, a Uniswap swap, a slippage revert, a custom
 error behind a proxy, and a revert in unverified code. `ANYCHAIN_RECORD=1 uv run pytest`
-refreshes them from the live services. The LLM is replaced by a fake client in tests.
+refreshes them from the live services; they keep the explorer's verified sources, so code
+grounding is tested against what was deployed. Recorded RPC answers from Celo (a fee paid in
+USD₮) and OP Mainnet (a fee with an L1 data part) cover the RPC fallback on other networks.
+The LLM is replaced by a fake client in tests. The same recordings drive the offline demo:
+`anychain explain <hash> --replay tests/cassettes` (or `ANYCHAIN_REPLAY`) answers every
+explorer and RPC request from them, and anything unrecorded fails like an unreachable service,
+so the report degrades exactly as it would live.

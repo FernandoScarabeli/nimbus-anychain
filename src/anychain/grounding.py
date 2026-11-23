@@ -184,13 +184,23 @@ class Grounder:
         self, name: str, call_selector: str, contract_names: list[str]
     ) -> tuple[CodeSnippet, RepoCheckout, SourceIndex] | None:
         candidates: list[tuple[tuple[int, int, int], RepoCheckout, SourceIndex, Definition]] = []
+        # A function defined in a parent (SpokePool) runs for the named child
+        # (Ethereum_SpokePool), so inherited definitions count as a name match.
+        lineage = set(contract_names)
+        for _, index in self._repos.available():
+            for contract in contract_names:
+                lineage |= index.ancestors(contract)
         for checkout, index in self._repos.available():
             for definition in index.find("function", name):
                 entry = index.abi_entry(definition)
                 if entry is None or selector(signature(entry)) != call_selector:
                     continue
                 rank = (
-                    0 if definition.contract in contract_names else 1,
+                    0
+                    if definition.contract in contract_names
+                    else 1
+                    if definition.contract in lineage
+                    else 2,
                     0 if definition.has_body else 1,
                     1 if _LOW_PRIORITY_PATH.search(definition.file) else 0,
                 )
@@ -198,7 +208,11 @@ class Grounder:
         if not candidates:
             return None
         rank, checkout, index, definition = min(candidates, key=lambda item: item[0])
-        matched = "contract name and selector" if rank[0] == 0 else "selector only"
+        matched = (
+            "contract name and selector",
+            "inherited by the called contract, and selector",
+            "selector only",
+        )[rank[0]]
         snippet = _snippet(checkout, index, definition, SnippetKind.FUNCTION, matched)
         return snippet, checkout, index
 

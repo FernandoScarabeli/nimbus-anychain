@@ -15,8 +15,9 @@ from typing import Any
 
 _DEFINITION = re.compile(r"\b(function|event|error|modifier)\s+([A-Za-z_]\w*)\s*\(")
 _CONTRACT = re.compile(
-    r"\b(abstract\s+contract|contract|interface|library)\s+([A-Za-z_]\w*)[^{;]*\{"
+    r"\b(abstract\s+contract|contract|interface|library)\s+([A-Za-z_]\w*)([^{;]*)\{"
 )
+_PARENT = re.compile(r"([A-Za-z_][\w.]*)\s*(?:\([^)]*\))?\s*(?:,|$)")
 _STRUCT = re.compile(r"\bstruct\s+([A-Za-z_]\w*)\s*\{([^}]*)\}")
 _ENUM = re.compile(r"\benum\s+([A-Za-z_]\w*)\s*\{")
 _VALUE_TYPE = re.compile(r"\btype\s+([A-Za-z_]\w*)\s+is\s+([A-Za-z_]\w*)\s*;")
@@ -56,6 +57,7 @@ class SourceIndex:
         self.structs: dict[str, list[tuple[str, str]]] = {}
         self.enums: set[str] = set()
         self.value_types: dict[str, str] = {}
+        self.parents: dict[str, list[str]] = {}  # contract -> the contracts it inherits from
         self._texts: dict[str, list[str]] = {}
 
     def add_file(self, path: str, text: str) -> None:
@@ -68,6 +70,22 @@ class SourceIndex:
         for match in _VALUE_TYPE.finditer(scan.clean):
             self.value_types.setdefault(match[1], match[2])
         self.definitions.extend(_scan_definitions(scan))
+        for match in _CONTRACT.finditer(scan.clean):
+            heritage = match[3].strip()
+            if heritage.startswith("is "):
+                names = [m[1].split(".")[-1] for m in _PARENT.finditer(heritage[3:].strip())]
+                self.parents.setdefault(match[2], [name for name in names if name])
+
+    def ancestors(self, contract: str) -> set[str]:
+        """Every contract ``contract`` inherits from, directly or not (within this index)."""
+        seen: set[str] = set()
+        pending = list(self.parents.get(contract, []))
+        while pending:
+            name = pending.pop()
+            if name not in seen:
+                seen.add(name)
+                pending.extend(self.parents.get(name, []))
+        return seen
 
     def lines(self, path: str, start: int, end: int) -> str:
         return "\n".join(self._texts[path][start - 1 : end])

@@ -198,3 +198,38 @@ def test_revert_message_found_by_text_search_is_a_candidate(catalog: RepositoryC
     (site,) = grounding.snippets
     assert site.kind is SnippetKind.REVERT_SITE and site.candidate
     assert "searched across all configured repositories" in site.matched_by
+
+
+CHILD = """\
+pragma solidity ^0.8.0;
+
+import "./Vault.sol";
+
+contract Ethereum_Vault is Vault, Other(1) {
+    function version() external pure returns (uint256) { return 2; }
+}
+"""
+
+
+def test_function_inherited_by_the_named_contract_is_confirmed(tmp_path: Path) -> None:
+    origin = tmp_path / "origin"
+    (origin / "contracts").mkdir(parents=True)
+    (origin / "contracts" / "Vault.sol").write_text(VAULT)
+    (origin / "contracts" / "Ethereum_Vault.sol").write_text(CHILD)
+    for args in (
+        ["init", "-q"],
+        ["add", "."],
+        ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"],
+    ):
+        subprocess.run(["git", *args], cwd=origin, check=True)
+    config = RepositoryConfig(url="https://github.com/acme/vault", ref="HEAD")
+    catalog = RepositoryCatalog([RepoCheckout(config, tmp_path / "cache", clone_url=str(origin))])
+    revert = DecodedRevert(
+        kind=RevertKind.ERROR_STRING, raw="0x08c379a0", message="Vault: insufficient balance"
+    )
+    # The explorer names the deployed child; withdraw is defined in its parent Vault.
+    grounding = Grounder(catalog).ground(facts(revert), ["Ethereum_Vault"])
+    function, site = grounding.snippets
+    assert function.contract == "Vault" and not function.candidate
+    assert function.matched_by == "inherited by the called contract, and selector"
+    assert not site.candidate

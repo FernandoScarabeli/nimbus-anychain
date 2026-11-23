@@ -153,6 +153,12 @@ class Grounder:
         function = None
         if call is not None and call.function and call.selector:
             function = self._find_function(call.function, call.selector, contract_names)
+            if function is not None and function[0].candidate and contract_names:
+                # The executed contract has a known name and none of the configured code
+                # carries it: a same-selector function elsewhere (UniswapV2ERC20.transfer for
+                # USDC) would only mislead, so it is not quoted at all.
+                log.info("dropping selector-only match %s", function[0].contract)
+                function = None
             if function is None:
                 gaps.append(
                     Gap(

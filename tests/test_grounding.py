@@ -127,8 +127,19 @@ def test_security_notes_link_to_lines(catalog: RepositoryCatalog) -> None:
 
 
 def test_selector_only_match_is_labeled(catalog: RepositoryCatalog) -> None:
-    grounding = Grounder(catalog).ground(facts(None), ["SomethingElse"])
+    # Unknown contract name (no verified source): a same-selector match is a lead.
+    grounding = Grounder(catalog).ground(facts(None), [])
     assert grounding.snippets[0].matched_by == "selector only"
+    assert grounding.snippets[0].candidate
+
+
+def test_selector_only_match_of_another_named_contract_is_not_quoted(
+    catalog: RepositoryCatalog,
+) -> None:
+    # The executed contract is known as FiatTokenV2_2; Vault.withdraw only shares a selector.
+    grounding = Grounder(catalog).ground(facts(None), ["FiatTokenV2_2"])
+    assert grounding.snippets == []
+    assert any("No source for withdraw" in gap.detail for gap in grounding.gaps)
 
 
 def test_fact_based_notes_without_repositories() -> None:
@@ -174,7 +185,7 @@ def test_revert_site_is_confirmed_only_inside_a_confirmed_function(
     assert not site.candidate
 
     # Selector-only function match: the same require may live in code that never ran.
-    unconfirmed = Grounder(catalog).ground(facts(revert), ["SomethingElse"])
+    unconfirmed = Grounder(catalog).ground(facts(revert), [])
     function, site = unconfirmed.snippets
     assert function.candidate and site.candidate
 

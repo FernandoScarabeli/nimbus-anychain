@@ -313,8 +313,9 @@ trace. The answer above is the rewrite.
 ## Limitations
 
 - **Repository grounding is lexical.** Solidity is scanned with a light parser instead of a
-  compiler, and nothing proves which bytecode ran at that block. Code matched by selector
-  only, or a revert message found outside the called function, is marked as a *candidate* in
+  compiler, and nothing proves which bytecode ran at that block. When the executed contract
+  has a known name, a same-selector function from another contract is not quoted at all.
+  Code matched by selector only (for unnamed contracts), or a revert message found outside the called function, is marked as a *candidate* in
   the page, the sources and the model's context, and the model is told not to present it as
   the line that failed.
 - **State checks read the current state.** Without an archive node, balances and allowances

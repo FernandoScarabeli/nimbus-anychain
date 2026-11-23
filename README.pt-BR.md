@@ -320,8 +320,9 @@ que culpa uma conta específica sem ressalva dispara uma reescrita automática, 
 ## Limitações
 
 - **O grounding no repositório é léxico.** O Solidity é lido com um parser leve, sem
-  compilador, e nada prova qual bytecode rodou naquele bloco. Código encontrado só pelo
-  seletor, ou uma mensagem de revert achada fora da função chamada, é marcado como
+  compilador, e nada prova qual bytecode rodou naquele bloco. Quando o contrato executado tem
+  nome conhecido, uma função de outro contrato com o mesmo seletor não é citada. Código
+  encontrado só pelo seletor (em contratos sem nome), ou uma mensagem de revert achada fora da função chamada, é marcado como
   *candidato* na página, nas fontes e no contexto do modelo, e o modelo é instruído a não
   apresentá-lo como a linha que falhou.
 - **As checagens de estado leem o estado atual.** Sem um nó archive, saldos e allowances são

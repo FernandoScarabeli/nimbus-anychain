@@ -274,31 +274,36 @@ trace).
 ### 2. Um swap que bateu no limite de slippage (modo developer)
 
 ```
-$ uv run anychain chat 0xc2a9444d3c9dd924c5c7cbbeae3c666ba243acc2a0021da4afaebbec042db77b --mode developer
+$ uv run anychain chat 0xc2a9444d3c9dd924c5c7cbbeae3c666ba243acc2a0021da4afaebbec042db77b --network config/ethereum.yaml --mode developer
 ```
 
 > **Why it failed**
-> The failure occurred because the actual output amount calculated by the UniswapV2Router02
-> contract was less than the `amountOutMin` parameter specified in the transaction. This is
-> enforced by the following line of code in the `swapExactTokensForTokens` function:
->
-> ```solidity
-> require(amounts[amounts.length - 1] >= amountOutMin, 'UniswapV2Router: INSUFFICIENT_OUTPUT_AMOUNT');
-> ```
+> The transaction failed with the error message `"UniswapV2Router: INSUFFICIENT_OUTPUT_AMOUNT"`
+> [S1], which is triggered when the actual output amount is less than the minimum required
+> (`amountOutMin`) [S2].
 >
 > **Gas**
 > - **Simulate before sending**: Running the same call with `eth_call` or `eth_estimateGas`
 >   first would have shown the error before paying gas [S1].
 > - **Separate approval transaction**: The sender sent an `approve` transaction right before
 >   this call. Using EIP-2612 permit or Permit2 could save gas by combining the approval with
->   the swap in a single transaction [S3].
+>   the swap [S3].
+>
+> Sources: [S2] Verified source and ABI of UniswapV2Router02 (the explorer page of
+> `0xd9e1…8b9f`)
+> ! The answer states amounts that are not in the facts: 50,000 ETH.
 
-**Did the sender try again after this failure?**
+**Did the sender retry it later?**
 
-> Yes, the sender attempted the same swap again shortly after this failure. The transaction
-> with hash `0x7d6d00e6…be869` (nonce 1385) was sent 108 seconds after the failed transaction
-> and had the same method (`swapExactTokensForTokens`) and target contract
-> (`UniswapV2Router02`) [S3].
+> Yes, the sender attempted to retry the transaction later. There is a subsequent transaction
+> with the same method (`swapExactTokensForTokens`) and the same arguments, except for
+> `amountOutMin` and `deadline`, which were adjusted [S3].
+
+O router neste endereço é o fork da SushiSwap do `UniswapV2Router02`, compilado com
+Solidity 0.6.12, então o `require` é citado do código verificado no explorer, não do commit da
+Uniswap na config (que exige 0.6.6). A linha com `!` é a checagem da resposta funcionando: o
+modelo chamou o `amountIn` bruto de "50,000 ETH", o que não está nos fatos, e o aviso aparece
+junto da resposta.
 
 ### 3. Um revert dentro de um contrato não verificado (modo auditor)
 

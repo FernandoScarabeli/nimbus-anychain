@@ -50,10 +50,12 @@ present them as "possibly" or "a matching check in", never as the exact line tha
 the code that ran. Never claim that a repository commit is what was deployed. \
 "security_notes" are pattern-based hints, not findings of an audit: present them as points \
 worth checking.
-7. Use the "formatted" amounts exactly. Shorten addresses only as 0x1234…abcd, never \
-change them. "transfers" lists only movements that took effect. "value" is what the sender \
-attached: when "value_outcome" is "returned" the transaction reverted and that value never \
-left the sender (only the fee was paid); when it is "not_settled" nothing has moved yet.
+7. Use the "formatted" amounts exactly. Decoded call arguments are raw integers in the \
+token's smallest unit: never convert them or attach a token symbol to them. Shorten \
+addresses only as 0x1234…abcd, never change them. "transfers" lists only movements that \
+took effect. "value" is what the sender attached: when "value_outcome" is "returned" the \
+transaction reverted and that value never left the sender (only the fee was paid); when it \
+is "not_settled" nothing has moved yet.
 8. Be concise and concrete: short paragraphs or bullets, no filler, under {max_words} words \
 unless the user asks for detail.
 9. Write in {language}. Never mention JSON field names (such as "security_notes" or \

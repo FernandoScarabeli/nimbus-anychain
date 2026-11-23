@@ -205,6 +205,7 @@ def render_grounding(grounding: Grounding) -> str:
             lines.append(f"  - [{note.severity}] {note.title}: {note.detail}")
             if note.url:
                 lines.append(f"    {note.url}")
-    for gap in grounding.gaps:
-        lines.append(f"  - [{gap.topic}] {gap.detail}")
+    if grounding.gaps:
+        lines.append("Not found in source code:")
+        lines += [f"  - {gap.detail}" for gap in grounding.gaps]
     return "\n".join(lines)

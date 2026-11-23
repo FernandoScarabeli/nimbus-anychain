@@ -278,15 +278,25 @@ class Grounder:
         snippet, base = in_repo
         if ran is not None:
             same = _normalized(snippet, base) == _normalized(*ran)
-            if same:
+            mismatch = _compiler_mismatch(base, snippet, deployed)
+            if same and not mismatch:
                 note = f"{snippet.matched_by}; identical to the verified source deployed at "
-                note += ran[1].slug
-                mismatch = _compiler_mismatch(base, snippet, deployed)
-                if mismatch:
-                    note += f" (this function only: {mismatch}, so the rest of the commit may "
-                    note += "differ from what was deployed)"
-                confirmed = snippet.model_copy(update={"candidate": False, "matched_by": note})
+                confirmed = snippet.model_copy(
+                    update={"candidate": False, "matched_by": note + ran[1].slug}
+                )
                 return (confirmed, base), [(confirmed, base)]
+            if same:
+                # Same text, other build (a fork such as SushiSwap's router): the deployed
+                # source is what ran; the commit is only a reference copy of the function.
+                copy = snippet.model_copy(
+                    update={
+                        "candidate": True,
+                        "matched_by": f"{snippet.matched_by}; same function text as the "
+                        f"deployed source, but {mismatch}: a reference copy, not the build "
+                        "that ran",
+                    }
+                )
+                return ran, [ran, (copy, base)]
             differs = snippet.model_copy(
                 update={
                     "candidate": True,

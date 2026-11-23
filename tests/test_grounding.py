@@ -308,10 +308,10 @@ def test_identical_function_from_another_build_is_quoted_with_the_caveat(
         compiler_version="v0.6.12+commit.27d51765",
         sources={"Vault.sol": VAULT.replace("^0.8.0", "0.6.12")},
     )
-    (function,) = Grounder(catalog).ground(facts(None), ["Vault"], deployed).snippets
-    assert not function.candidate and function.origin == "repository"
-    assert "identical to the verified source" in function.matched_by
-    assert "rest of the commit may differ" in function.matched_by
+    ran, copy = Grounder(catalog).ground(facts(None), ["Vault"], deployed).snippets
+    assert ran.origin == "verified_source" and not ran.candidate
+    assert copy.origin == "repository" and copy.candidate
+    assert "same function text" in copy.matched_by and "not the build that ran" in copy.matched_by
 
 
 def test_unique_revert_in_the_deployed_source_is_confirmed() -> None:
